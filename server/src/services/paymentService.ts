@@ -586,7 +586,16 @@ export function deletePaymentAllocation(db: DatabaseSync, allocationId: number):
           )
           .get(tx.id)
       );
-      if ((remaining?.cnt ?? 0) === 0 && (depositRefs?.cnt ?? 0) === 0) {
+      const expenseRefs = toPlainRow<{ cnt: number }>(
+        db
+          .prepare('SELECT COUNT(*) AS cnt FROM expenses WHERE bank_transaction_id = ?')
+          .get(tx.id)
+      );
+      if (
+        (remaining?.cnt ?? 0) === 0 &&
+        (depositRefs?.cnt ?? 0) === 0 &&
+        (expenseRefs?.cnt ?? 0) === 0
+      ) {
         db.prepare('DELETE FROM bank_transactions WHERE id = ?').run(tx.id);
         return;
       }
@@ -875,6 +884,26 @@ export function hydrateBankTransactions(
       .all(...txIds)
   );
 
+  const expenseAllocRows = toPlainRows<{
+    id: number;
+    bank_transaction_id: number;
+    title: string;
+    amount_cents: number;
+    notes: string | null;
+    unit_code: string | null;
+  }>(
+    db
+      .prepare(
+        `SELECT e.id, e.bank_transaction_id, e.title, e.amount_cents, e.notes,
+                u.code AS unit_code
+         FROM expenses e
+         LEFT JOIN units u ON u.id = e.unit_id
+         WHERE e.bank_transaction_id IN (${placeholders})
+         ORDER BY e.id ASC`
+      )
+      .all(...txIds)
+  );
+
   const allocsByTx = new Map<number, BankTransactionAllocationInfo[]>();
   const allocatedSumByTx = new Map<number, number>();
 
@@ -885,6 +914,8 @@ export function hydrateBankTransactions(
       kind: 'rent',
       rentChargeId: r.rent_charge_id,
       leaseId: r.lease_id,
+      expenseId: null,
+      expenseTitle: null,
       unitCode: r.unit_code,
       billingMonth: r.billing_month,
       depositTransactionType: null,
@@ -905,6 +936,8 @@ export function hydrateBankTransactions(
       kind: 'deposit',
       rentChargeId: null,
       leaseId: d.lease_id,
+      expenseId: null,
+      expenseTitle: null,
       unitCode: d.unit_code,
       billingMonth: null,
       depositTransactionType: d.transaction_type,
@@ -915,6 +948,28 @@ export function hydrateBankTransactions(
     allocatedSumByTx.set(
       d.bank_transaction_id,
       (allocatedSumByTx.get(d.bank_transaction_id) ?? 0) + d.amount_cents
+    );
+  }
+
+  for (const e of expenseAllocRows) {
+    const arr = allocsByTx.get(e.bank_transaction_id) ?? [];
+    arr.push({
+      id: e.id,
+      kind: 'expense',
+      rentChargeId: null,
+      leaseId: null,
+      expenseId: e.id,
+      expenseTitle: e.title,
+      unitCode: e.unit_code,
+      billingMonth: null,
+      depositTransactionType: null,
+      amountCents: e.amount_cents,
+      notes: e.notes,
+    });
+    allocsByTx.set(e.bank_transaction_id, arr);
+    allocatedSumByTx.set(
+      e.bank_transaction_id,
+      (allocatedSumByTx.get(e.bank_transaction_id) ?? 0) + e.amount_cents
     );
   }
 
@@ -1054,8 +1109,7 @@ export function hydrateBankTransactions(
 
   return txRows.map((row) => {
     const allocatedCents = allocatedSumByTx.get(row.id) ?? 0;
-    const remainingCents =
-      row.amount_cents > 0 ? Math.max(0, row.amount_cents - allocatedCents) : 0;
+    const remainingCents = Math.max(0, Math.abs(row.amount_cents) - allocatedCents);
 
     return {
       id: row.id,
@@ -1277,6 +1331,30 @@ export function deleteBankTransaction(db: DatabaseSync, txId: number): void {
     throw new AppError(
       409,
       'Dieser Umsatz ist mit einer Kautionsbuchung verknüpft. Bitte zuerst die Kautionsbuchung entfernen.'
+    );
+  }
+
+  const paymentAllocCount = toPlainRow<{ cnt: number }>(
+    db
+      .prepare('SELECT COUNT(*) AS cnt FROM payment_allocations WHERE bank_transaction_id = ?')
+      .get(txId)
+  );
+  if ((paymentAllocCount?.cnt ?? 0) > 0) {
+    throw new AppError(
+      409,
+      'Dieser Umsatz ist mit einer Mietzahlung verknüpft. Bitte zuerst die Zahlungszuordnung entfernen.'
+    );
+  }
+
+  const expenseCount = toPlainRow<{ cnt: number }>(
+    db
+      .prepare('SELECT COUNT(*) AS cnt FROM expenses WHERE bank_transaction_id = ?')
+      .get(txId)
+  );
+  if ((expenseCount?.cnt ?? 0) > 0) {
+    throw new AppError(
+      409,
+      'Dieser Umsatz ist mit einer Ausgabe verknüpft. Bitte zuerst die Verknüpfung an der Ausgabe entfernen.'
     );
   }
 

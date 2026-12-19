@@ -99,7 +99,6 @@ export function ExpensesTab() {
   const [editingExpense, setEditingExpense] = useState<ExpenseDetail | null>(null);
   const [form, setForm] = useState<ExpenseFormState | null>(null);
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
-  const [touchedFields, setTouchedFields] = useState<Set<keyof ExpenseFormState>>(() => new Set());
   const [autoFilledFields, setAutoFilledFields] = useState<Set<keyof ExpenseFormState>>(() => new Set());
   const [extractionState, setExtractionState] = useState<{
     status: 'idle' | 'loading' | 'done' | 'error';
@@ -107,6 +106,9 @@ export function ExpensesTab() {
     error: string | null;
   }>({ status: 'idle', result: null, error: null });
   const extractionSeqRef = useRef(0);
+  const touchedFieldsRef = useRef<Set<keyof ExpenseFormState>>(new Set());
+  const pendingCreatedExpenseRef = useRef<ExpenseDetail | null>(null);
+  const submitInFlightRef = useRef(false);
 
   const [uploadTargetExpense, setUploadTargetExpense] = useState<ExpenseDetail | null>(null);
   const [quickUploadFile, setQuickUploadFile] = useState<File | null>(null);
@@ -131,11 +133,16 @@ export function ExpensesTab() {
   });
 
   const { data: bankTransactions = [] } = useQuery({
-    queryKey: ['bank-transactions', { status: 'unassigned' }],
-    queryFn: () => api.listBankTransactions({ status: 'unassigned' }),
+    queryKey: ['bank-transactions'],
+    queryFn: () => api.listBankTransactions(),
   });
 
-  const outgoingBankTx = bankTransactions.filter((tx) => tx.amountCents < 0);
+  const linkedBankTxId = editingExpense?.bankTransactionId ?? null;
+  const selectableOutgoingBankTx = bankTransactions.filter(
+    (tx) =>
+      tx.id === linkedBankTxId ||
+      (tx.amountCents < 0 && (tx.status === 'unassigned' || tx.status === 'partial'))
+  );
 
   const { data, isLoading } = useQuery({
     queryKey: [
@@ -165,59 +172,93 @@ export function ExpensesTab() {
     queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   };
 
+  const closeModal = () => {
+    extractionSeqRef.current += 1;
+    pendingCreatedExpenseRef.current = null;
+    setModalOpen(false);
+    setEditingExpense(null);
+    setAttachedFile(null);
+  };
+
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (!form) throw new Error('Formular fehlt.');
-      if (!form.costCategoryId) throw new Error('Bitte eine Kostenart auswählen.');
-      if (!form.title.trim()) throw new Error('Bitte eine Bezeichnung angeben.');
-      if (!form.amountCents || form.amountCents <= 0) {
-        throw new Error('Bitte einen Betrag größer als 0,00 € angeben.');
+      submitInFlightRef.current = true;
+      try {
+        if (!form) throw new Error('Formular fehlt.');
+        if (!form.costCategoryId) throw new Error('Bitte eine Kostenart auswählen.');
+        if (!form.title.trim()) throw new Error('Bitte eine Bezeichnung angeben.');
+        if (!form.amountCents || form.amountCents <= 0) {
+          throw new Error('Bitte einen Betrag größer als 0,00 € angeben.');
+        }
+
+        const contentBase64 = attachedFile ? await readFileAsBase64(attachedFile) : null;
+
+        const payload = {
+          costCategoryId: Number(form.costCategoryId),
+          unitId: form.unitId ? Number(form.unitId) : null,
+          contactId: form.contactId ? Number(form.contactId) : null,
+          bankTransactionId: form.bankTransactionId ? Number(form.bankTransactionId) : null,
+          title: form.title.trim(),
+          vendorName: form.vendorName.trim() || null,
+          invoiceNumber: form.invoiceNumber.trim() || null,
+          invoiceDate: form.invoiceDate || null,
+          paymentDate: form.paymentDate,
+          servicePeriodStart: form.servicePeriodStart,
+          servicePeriodEnd: form.servicePeriodEnd,
+          amountCents: form.amountCents,
+          isAllocatable: form.isAllocatable,
+          allocationKey: form.allocationKey,
+          notes: form.notes.trim() || null,
+        };
+
+        const existingTarget = editingExpense ?? pendingCreatedExpenseRef.current;
+        const saved = existingTarget
+          ? await api.updateExpense(existingTarget.id, payload)
+          : await api.createExpense(payload);
+        const createdNew = !existingTarget;
+
+        if (attachedFile && contentBase64) {
+          try {
+            await api.uploadDocument({
+              title: `${saved.title} (Beleg)`,
+              category: 'invoice',
+              fileName: attachedFile.name,
+              mimeType: attachedFile.type || 'application/octet-stream',
+              contentBase64,
+              documentDate: saved.invoiceDate ?? saved.paymentDate,
+              expenseId: saved.id,
+              unitId: saved.unitId,
+            });
+          } catch (uploadErr) {
+            const msg =
+              uploadErr instanceof Error ? uploadErr.message : 'Unbekannter Fehler beim Upload.';
+            if (createdNew) {
+              try {
+                await api.deleteExpense(saved.id);
+                pendingCreatedExpenseRef.current = null;
+              } catch {
+                pendingCreatedExpenseRef.current = saved;
+                invalidateAll();
+                throw new Error(
+                  `Ausgabe wurde gespeichert, aber der Beleg-Upload ist fehlgeschlagen (${msg}). Ein erneutes Speichern aktualisiert die Ausgabe ohne Duplikat.`
+                );
+              }
+            }
+            invalidateAll();
+            throw uploadErr;
+          }
+        }
+
+        pendingCreatedExpenseRef.current = null;
+        return saved;
+      } finally {
+        submitInFlightRef.current = false;
       }
-
-      const payload = {
-        costCategoryId: Number(form.costCategoryId),
-        unitId: form.unitId ? Number(form.unitId) : null,
-        contactId: form.contactId ? Number(form.contactId) : null,
-        bankTransactionId: form.bankTransactionId ? Number(form.bankTransactionId) : null,
-        title: form.title.trim(),
-        vendorName: form.vendorName.trim() || null,
-        invoiceNumber: form.invoiceNumber.trim() || null,
-        invoiceDate: form.invoiceDate || null,
-        paymentDate: form.paymentDate,
-        servicePeriodStart: form.servicePeriodStart,
-        servicePeriodEnd: form.servicePeriodEnd,
-        amountCents: form.amountCents,
-        isAllocatable: form.isAllocatable,
-        allocationKey: form.allocationKey,
-        notes: form.notes.trim() || null,
-      };
-
-      const saved = editingExpense
-        ? await api.updateExpense(editingExpense.id, payload)
-        : await api.createExpense(payload);
-
-      if (attachedFile) {
-        const contentBase64 = await readFileAsBase64(attachedFile);
-        await api.uploadDocument({
-          title: `${saved.title} (Beleg)`,
-          category: 'invoice',
-          fileName: attachedFile.name,
-          mimeType: attachedFile.type || 'application/octet-stream',
-          contentBase64,
-          documentDate: saved.invoiceDate ?? saved.paymentDate,
-          expenseId: saved.id,
-          unitId: saved.unitId,
-        });
-      }
-
-      return saved;
     },
     onSuccess: () => {
       invalidateAll();
       showSuccess(editingExpense ? 'Ausgabe aktualisiert.' : 'Ausgabe erfasst.');
-      setModalOpen(false);
-      setEditingExpense(null);
-      setAttachedFile(null);
+      closeModal();
     },
     onError: (err) => {
       showError(err instanceof Error ? err.message : 'Fehler beim Speichern.');
@@ -267,9 +308,10 @@ export function ExpensesTab() {
 
   const openCreateModal = () => {
     extractionSeqRef.current += 1;
+    pendingCreatedExpenseRef.current = null;
+    touchedFieldsRef.current = new Set();
     setEditingExpense(null);
     setAttachedFile(null);
-    setTouchedFields(new Set());
     setAutoFilledFields(new Set());
     setExtractionState({ status: 'idle', result: null, error: null });
     setForm(buildInitialForm(categories, selectedYear === 'all' ? currentYear : Number(selectedYear)));
@@ -279,9 +321,10 @@ export function ExpensesTab() {
 
   const openEditModal = (exp: ExpenseDetail) => {
     extractionSeqRef.current += 1;
+    pendingCreatedExpenseRef.current = null;
+    touchedFieldsRef.current = new Set();
     setEditingExpense(exp);
     setAttachedFile(null);
-    setTouchedFields(new Set());
     setAutoFilledFields(new Set());
     setExtractionState({ status: 'idle', result: null, error: null });
     setForm({
@@ -303,6 +346,12 @@ export function ExpensesTab() {
     });
     setModalSessionId((prev) => prev + 1);
     setModalOpen(true);
+  };
+
+  const markFieldsTouched = (...fields: Array<keyof ExpenseFormState>) => {
+    for (const field of fields) {
+      touchedFieldsRef.current.add(field);
+    }
   };
 
   const clearAutoFilledField = (field: keyof ExpenseFormState) => {
@@ -337,23 +386,14 @@ export function ExpensesTab() {
     value: ExpenseFormState[K]
   ) => {
     clearAutoFilledField(field);
-    setTouchedFields((prev) => {
-      if (prev.has(field)) return prev;
-      const next = new Set(prev);
-      next.add(field);
-      return next;
-    });
+    markFieldsTouched(field);
     setForm((prev) => (prev ? { ...prev, [field]: value } : prev));
   };
 
   const handleCategoryChange = (newCategoryId: string) => {
     const cat = categories.find((c) => String(c.id) === newCategoryId);
     clearAutoFilledField('costCategoryId');
-    setTouchedFields((prev) => {
-      const next = new Set(prev);
-      next.add('costCategoryId');
-      return next;
-    });
+    markFieldsTouched('costCategoryId');
     setForm((prev) => {
       if (!prev) return prev;
       if (!editingExpense && cat) {
@@ -374,19 +414,14 @@ export function ExpensesTab() {
 
     clearAutoFilledField('costCategoryId');
     clearAutoFilledField('isAllocatable');
-    setTouchedFields((prev) => {
-      const next = new Set(prev);
-      next.add('costCategoryId');
-      next.add('isAllocatable');
-      return next;
-    });
+    markFieldsTouched('costCategoryId', 'isAllocatable');
     setForm((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
         costCategoryId: categoryId,
         isAllocatable: nextAllocatable ?? cat.isAllocatable,
-        allocationKey: touchedFields.has('allocationKey')
+        allocationKey: touchedFieldsRef.current.has('allocationKey')
           ? prev.allocationKey
           : cat.defaultAllocationKey,
       };
@@ -415,88 +450,131 @@ export function ExpensesTab() {
 
       if (seq !== extractionSeqRef.current) return;
 
+      const touched = touchedFieldsRef.current;
       const s = result.suggestions;
       const nextAutoFilled = new Set<keyof ExpenseFormState>();
 
-      if (!touchedFields.has('costCategoryId') && s.costCategoryId !== null) {
+      if (!touched.has('costCategoryId') && s.costCategoryId !== null) {
         const cat = categories.find((c) => c.id === s.costCategoryId);
         if (cat) nextAutoFilled.add('costCategoryId');
       }
-      if (!touchedFields.has('title') && s.title) {
+      if (!touched.has('title') && s.title) {
         nextAutoFilled.add('title');
       }
-      if (!touchedFields.has('amountCents') && s.amountCents !== null && s.amountCents > 0) {
+      if (!touched.has('amountCents') && s.amountCents !== null && s.amountCents > 0) {
         nextAutoFilled.add('amountCents');
       }
-      if (!touchedFields.has('paymentDate') && s.paymentDate) {
+      if (!touched.has('paymentDate') && s.paymentDate) {
         nextAutoFilled.add('paymentDate');
       }
-      if (!touchedFields.has('invoiceDate') && s.invoiceDate) {
+      if (!touched.has('invoiceDate') && s.invoiceDate) {
         nextAutoFilled.add('invoiceDate');
       }
-      if (!touchedFields.has('invoiceNumber') && s.invoiceNumber) {
+      if (!touched.has('invoiceNumber') && s.invoiceNumber) {
         nextAutoFilled.add('invoiceNumber');
       }
-      if (!touchedFields.has('servicePeriodStart') && s.servicePeriodStart) {
+      if (!touched.has('servicePeriodStart') && s.servicePeriodStart) {
         nextAutoFilled.add('servicePeriodStart');
       }
-      if (!touchedFields.has('servicePeriodEnd') && s.servicePeriodEnd) {
+      if (!touched.has('servicePeriodEnd') && s.servicePeriodEnd) {
         nextAutoFilled.add('servicePeriodEnd');
       }
-      if (!touchedFields.has('contactId') && s.contactId !== null) {
+      if (!touched.has('contactId') && s.contactId !== null) {
         nextAutoFilled.add('contactId');
       }
-      if (!touchedFields.has('vendorName') && s.vendorName) {
+      if (!touched.has('vendorName') && s.vendorName) {
         nextAutoFilled.add('vendorName');
       }
-      if (!touchedFields.has('bankTransactionId') && s.bankTransactionId !== null) {
+      if (!touched.has('bankTransactionId') && s.bankTransactionId !== null) {
         nextAutoFilled.add('bankTransactionId');
       }
 
       setForm((prev) => {
         if (!prev) return prev;
+        const currentTouched = touchedFieldsRef.current;
         const next: ExpenseFormState = { ...prev };
 
-        if (nextAutoFilled.has('costCategoryId') && s.costCategoryId !== null) {
+        if (
+          nextAutoFilled.has('costCategoryId') &&
+          !currentTouched.has('costCategoryId') &&
+          s.costCategoryId !== null
+        ) {
           const cat = categories.find((c) => c.id === s.costCategoryId);
           if (cat) {
             next.costCategoryId = String(cat.id);
-            if (!touchedFields.has('isAllocatable')) {
+            if (!currentTouched.has('isAllocatable')) {
               next.isAllocatable = cat.isAllocatable;
             }
-            if (!touchedFields.has('allocationKey')) {
+            if (!currentTouched.has('allocationKey')) {
               next.allocationKey = cat.defaultAllocationKey;
             }
           }
         }
-        if (nextAutoFilled.has('title') && s.title) {
+        if (nextAutoFilled.has('title') && !currentTouched.has('title') && s.title) {
           next.title = s.title;
         }
-        if (nextAutoFilled.has('amountCents') && s.amountCents !== null && s.amountCents > 0) {
+        if (
+          nextAutoFilled.has('amountCents') &&
+          !currentTouched.has('amountCents') &&
+          s.amountCents !== null &&
+          s.amountCents > 0
+        ) {
           next.amountCents = s.amountCents;
         }
-        if (nextAutoFilled.has('paymentDate') && s.paymentDate) {
+        if (
+          nextAutoFilled.has('paymentDate') &&
+          !currentTouched.has('paymentDate') &&
+          s.paymentDate
+        ) {
           next.paymentDate = s.paymentDate;
         }
-        if (nextAutoFilled.has('invoiceDate') && s.invoiceDate) {
+        if (
+          nextAutoFilled.has('invoiceDate') &&
+          !currentTouched.has('invoiceDate') &&
+          s.invoiceDate
+        ) {
           next.invoiceDate = s.invoiceDate;
         }
-        if (nextAutoFilled.has('invoiceNumber') && s.invoiceNumber) {
+        if (
+          nextAutoFilled.has('invoiceNumber') &&
+          !currentTouched.has('invoiceNumber') &&
+          s.invoiceNumber
+        ) {
           next.invoiceNumber = s.invoiceNumber;
         }
-        if (nextAutoFilled.has('servicePeriodStart') && s.servicePeriodStart) {
+        if (
+          nextAutoFilled.has('servicePeriodStart') &&
+          !currentTouched.has('servicePeriodStart') &&
+          s.servicePeriodStart
+        ) {
           next.servicePeriodStart = s.servicePeriodStart;
         }
-        if (nextAutoFilled.has('servicePeriodEnd') && s.servicePeriodEnd) {
+        if (
+          nextAutoFilled.has('servicePeriodEnd') &&
+          !currentTouched.has('servicePeriodEnd') &&
+          s.servicePeriodEnd
+        ) {
           next.servicePeriodEnd = s.servicePeriodEnd;
         }
-        if (nextAutoFilled.has('contactId') && s.contactId !== null) {
+        if (
+          nextAutoFilled.has('contactId') &&
+          !currentTouched.has('contactId') &&
+          s.contactId !== null
+        ) {
           next.contactId = String(s.contactId);
         }
-        if (nextAutoFilled.has('vendorName') && s.vendorName) {
+        if (
+          nextAutoFilled.has('vendorName') &&
+          !currentTouched.has('vendorName') &&
+          s.vendorName
+        ) {
           next.vendorName = s.vendorName;
         }
-        if (nextAutoFilled.has('bankTransactionId') && s.bankTransactionId !== null) {
+        if (
+          nextAutoFilled.has('bankTransactionId') &&
+          !currentTouched.has('bankTransactionId') &&
+          s.bankTransactionId !== null
+        ) {
           next.bankTransactionId = String(s.bankTransactionId);
         }
 
@@ -521,6 +599,7 @@ export function ExpensesTab() {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (saveMutation.isPending || submitInFlightRef.current) return;
     saveMutation.mutate();
   };
 
@@ -771,7 +850,7 @@ export function ExpensesTab() {
       {/* Create / Edit Expense Modal */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={closeModal}
         title={editingExpense ? 'Ausgabe bearbeiten' : 'Neue Ausgabe erfassen'}
         maxWidthClass="max-w-2xl"
       >
@@ -939,21 +1018,20 @@ export function ExpensesTab() {
                     const cid = e.target.value;
                     const contact = contacts.find((c) => String(c.id) === cid);
                     clearAutoFilledField('contactId');
-                    setTouchedFields((prev) => {
-                      const next = new Set(prev);
-                      next.add('contactId');
-                      return next;
+                    markFieldsTouched('contactId');
+                    setForm((prev) => {
+                      if (!prev) return prev;
+                      const fillVendor = !prev.vendorName && Boolean(contact);
+                      if (fillVendor) {
+                        clearAutoFilledField('vendorName');
+                        markFieldsTouched('vendorName');
+                      }
+                      return {
+                        ...prev,
+                        contactId: cid,
+                        vendorName: fillVendor && contact ? contact.displayName : prev.vendorName,
+                      };
                     });
-                    setForm((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            contactId: cid,
-                            vendorName:
-                              !prev.vendorName && contact ? contact.displayName : prev.vendorName,
-                          }
-                        : prev
-                    );
                   }}
                   className={fieldInputClass('contactId')}
                 >
@@ -1034,19 +1112,29 @@ export function ExpensesTab() {
                 </select>
               </div>
 
-              {outgoingBankTx.length > 0 && (
+              {(selectableOutgoingBankTx.length > 0 || Boolean(form.bankTransactionId)) && (
                 <div className="sm:col-span-2">
                   {renderLabel('Kontoauszugsumsatz verknüpfen (optional)', 'bankTransactionId')}
                   <select
+                    aria-label="Kontoauszugsumsatz verknüpfen (optional)"
                     value={form.bankTransactionId}
                     onChange={(e) => updateFormField('bankTransactionId', e.target.value)}
                     className={fieldInputClass('bankTransactionId')}
                   >
                     <option value="">— Keine Verknüpfung —</option>
-                    {outgoingBankTx.map((tx) => (
+                    {form.bankTransactionId &&
+                      !selectableOutgoingBankTx.some(
+                        (tx) => String(tx.id) === form.bankTransactionId
+                      ) && (
+                        <option value={form.bankTransactionId}>
+                          Verknüpfter Umsatz #{form.bankTransactionId}
+                        </option>
+                      )}
+                    {selectableOutgoingBankTx.map((tx) => (
                       <option key={tx.id} value={String(tx.id)}>
                         {formatDateDe(tx.bookingDate)} · {formatCents(tx.amountCents)} ·{' '}
                         {tx.counterpartyName ?? tx.purpose ?? 'Umsatz'}
+                        {tx.id === linkedBankTxId ? ' (aktuell verknüpft)' : ''}
                       </option>
                     ))}
                   </select>
@@ -1081,7 +1169,7 @@ export function ExpensesTab() {
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Abbrechen
@@ -1107,6 +1195,7 @@ export function ExpensesTab() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (quickUploadMutation.isPending) return;
             quickUploadMutation.mutate();
           }}
           className="space-y-4"

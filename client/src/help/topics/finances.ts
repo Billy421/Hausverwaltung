@@ -60,7 +60,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
         id: 'kontoauszug',
         heading: 'Tab „Kontoauszug & CSV-Import“',
         paragraphs: [
-          'Importieren Sie Bankumsätze als CSV-Datei, um Mieteinnahmen und Ausgaben zeitsparend abzugleichen. Das System schlägt anhand von IBAN, Name und Verwendungszweck passende Zuordnungen vor.',
+          'Importieren Sie Bankumsätze als CSV-Datei, um Mieteinnahmen und Ausgaben zeitsparend abzugleichen. Das System schlägt anhand von IBAN, Name und Verwendungszweck passende Zuordnungen vor. Bereits mit Ausgaben verknüpfte Bankbuchungen werden direkt am Umsatz ausgewiesen, und mehrere identische Buchungen am selben Tag werden beim CSV-Import sauber getrennt erkannt.',
         ],
         steps: [
           'CSV-Kontoauszug im Online-Banking herunterladen.',
@@ -148,7 +148,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
         bullets: [
           {
             label: 'Beleg verknüpfen & vorausfüllen',
-            text: 'Hängen Sie die Originalrechnung ganz oben im Dialog „Neue Ausgabe erfassen“ an. Aus ZUGFeRD-/Factur-X-PDFs, XRechnungen (XML) und digitalen PDF-Rechnungen werden erkannte Felder (z. B. Betrag, Rechnungsnummer, Rechnungsdatum, Leistungszeitraum, Lieferant, Kostenart und passender Kontoauszugsumsatz) automatisch vorausgefüllt. Automatisch übernommene Felder sind grün markiert („Aus Beleg“) – sobald Sie ein Feld manuell anpassen, verschwindet die Markierung an diesem Feld. Bereits manuell geänderte Felder werden nicht überschrieben.',
+            text: 'Hängen Sie die Originalrechnung ganz oben im Dialog „Neue Ausgabe erfassen“ an. Aus ZUGFeRD-/Factur-X-PDFs, XRechnungen (XML) und digitalen PDF-Rechnungen werden erkannte Felder (z. B. Betrag, Rechnungsnummer, Rechnungsdatum, Leistungszeitraum, Lieferant, Kostenart und passender Kontoauszugsumsatz) automatisch vorausgefüllt. Automatisch übernommene Felder sind grün markiert („Aus Beleg“) – sobald Sie ein Feld manuell anpassen, verschwindet die Markierung an diesem Feld. Bereits manuell geänderte Felder werden auch während einer noch laufenden Beleg-Analyse nicht überschrieben. Schlägt der Beleg-Upload beim Anlegen fehl, wird die neu erstellte Ausgabe automatisch zurückgerollt (bzw. bei erneutem Speichern ohne Duplikat aktualisiert). Bereits verknüpfte Bankbuchungen bleiben auch beim Bearbeiten im Auswahlfeld sichtbar und änderbar.',
           },
           {
             label: 'Leistungszeitraum',
@@ -312,7 +312,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       {
         question: 'Wie werden Mieterwechsel mitten im Jahr berücksichtigt?',
         answer:
-          'Die Berechnung grenzt die Mietzeiträume tagesgenau anhand von Vertragsbeginn und Vertragsende ab. Leerstandstage werden anteilig dem Eigentümer zugeordnet.',
+          'Die Berechnung grenzt die Mietzeiträume tagesgenau anhand von Vertragsbeginn und Vertragsende ab. Leerstandstage werden anteilig dem Eigentümer zugeordnet. Auch untermonatige Mietstaffeln, Zählerwechsel sowie Direktkosten auf Stellplätze oder Garagen (ohne Verfälschung der allgemeinen Verteilungsschlüssel) werden automatisch korrekt berücksichtigt.',
       },
     ],
     relatedTopicIds: ['ausgaben', 'zaehler', 'mietvertraege', 'steuer'],

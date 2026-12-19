@@ -10,16 +10,9 @@ import {
   ShieldCheck,
   ShieldOff,
 } from 'lucide-react';
-import { formatDateDe, formatFileSize } from '@hausverwaltung/shared';
+import { formatDateTimeDe, formatFileSize } from '@hausverwaltung/shared';
 import { useToast } from '../components/ui/ToastProvider';
 import { api, ApiError } from '../lib/api';
-
-function formatIsoTimestampDe(iso: string | null): string {
-  if (!iso) return 'Noch kein Backup erstellt';
-  const datePart = formatDateDe(iso.slice(0, 10));
-  const timePart = iso.slice(11, 16);
-  return timePart ? `${datePart} um ${timePart} Uhr` : datePart;
-}
 
 export function SettingsBackupPage() {
   const queryClient = useQueryClient();
@@ -188,7 +181,11 @@ export function SettingsBackupPage() {
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
             <p className="text-xs font-medium text-slate-500">Letztes Backup</p>
             <p className="mt-1 text-sm font-semibold text-slate-900">
-              {backupStatus ? formatIsoTimestampDe(backupStatus.lastBackupAt) : '—'}
+              {backupStatus
+                ? backupStatus.lastBackupAt
+                  ? formatDateTimeDe(backupStatus.lastBackupAt)
+                  : 'Noch kein Backup erstellt'
+                : '—'}
             </p>
           </div>
         </div>

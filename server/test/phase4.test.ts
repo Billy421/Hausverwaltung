@@ -617,4 +617,358 @@ describe('Hausverwaltung API (Phase 4 – Nebenkostenabrechnung)', () => {
     expect(doraStmt.heatingAdvanceCents).toBe(4500);
     expect(doraStmt.totalAdvanceCents).toBe(10500);
   });
+
+  it('handles meter_change resets accurately when computing consumption for utility settlements', async () => {
+    const { u1, u2, byCode } = await seedBaseScenario();
+
+    const m1 = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/meters',
+        payload: {
+          unitId: u1.id,
+          meterType: 'cold_water',
+          meterNumber: 'KW-CHG-1',
+          measurementUnit: 'm³',
+        },
+      })
+    ).json();
+    const m2 = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/meters',
+        payload: {
+          unitId: u2.id,
+          meterType: 'cold_water',
+          meterNumber: 'KW-CHG-2',
+          measurementUnit: 'm³',
+        },
+      })
+    ).json();
+
+    // WE01: 100 -> 140 (meter_change) -> 0 (initial) -> 35 (regular) = 75 m³
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/meters/${m1.id}/readings`,
+          payload: { readingDate: '2025-01-01', readingValue: 100, readingType: 'initial' },
+        })
+      ).statusCode
+    ).toBe(201);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/meters/${m1.id}/readings`,
+          payload: { readingDate: '2025-06-15', readingValue: 140, readingType: 'meter_change' },
+        })
+      ).statusCode
+    ).toBe(201);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/meters/${m1.id}/readings`,
+          payload: { readingDate: '2025-06-16', readingValue: 0, readingType: 'initial' },
+        })
+      ).statusCode
+    ).toBe(201);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/meters/${m1.id}/readings`,
+          payload: { readingDate: '2025-12-31', readingValue: 35, readingType: 'regular' },
+        })
+      ).statusCode
+    ).toBe(201);
+
+    // WE02: 100 -> 140 (final) -> 0 (meter_change, lower reading allowed!) -> 35 (regular) = 75 m³
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/meters/${m2.id}/readings`,
+          payload: { readingDate: '2025-01-01', readingValue: 100, readingType: 'initial' },
+        })
+      ).statusCode
+    ).toBe(201);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/meters/${m2.id}/readings`,
+          payload: { readingDate: '2025-07-01', readingValue: 140, readingType: 'final' },
+        })
+      ).statusCode
+    ).toBe(201);
+    const lowerMeterChangeRes = await app.inject({
+      method: 'POST',
+      url: `/api/meters/${m2.id}/readings`,
+      payload: { readingDate: '2025-07-02', readingValue: 0, readingType: 'meter_change' },
+    });
+    expect(lowerMeterChangeRes.statusCode).toBe(201);
+    expect(lowerMeterChangeRes.json().latestReading.consumptionSincePrevious).toBeNull();
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/meters/${m2.id}/readings`,
+          payload: { readingDate: '2025-12-31', readingValue: 35, readingType: 'regular' },
+        })
+      ).statusCode
+    ).toBe(201);
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/expenses',
+      payload: {
+        costCategoryId: byCode('wasserversorgung').id,
+        title: 'Wasserwerk 2025',
+        paymentDate: '2025-12-20',
+        servicePeriodStart: '2025-01-01',
+        servicePeriodEnd: '2025-12-31',
+        amountCents: 30000,
+        allocationKey: 'consumption',
+      },
+    });
+
+    const settlement = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/utility-settlements',
+        payload: {
+          title: 'Zählerwechsel-Test 2025',
+          billingYear: 2025,
+          periodStart: '2025-01-01',
+          periodEnd: '2025-12-31',
+          settlementDate: '2026-02-01',
+          paymentDueDate: '2026-03-01',
+          advanceBasis: 'scheduled',
+        },
+      })
+    ).json();
+
+    const calc = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/utility-settlements/${settlement.id}/calculate`,
+      })
+    ).json();
+
+    // No consumption fallback warning because both meters summed to 75 + 75 = 150 m³
+    expect(
+      calc.warnings.some((w: { code: string }) => w.code.startsWith('consumption_fallback_'))
+    ).toBe(false);
+    const we01Stmt = calc.statements.find((s: { unitId: number }) => s.unitId === u1.id);
+    expect(we01Stmt.operatingCostCents).toBe(15000);
+    const sumCosts = calc.statements.reduce(
+      (s: number, st: { totalCostCents: number }) => s + st.totalCostCents,
+      0
+    );
+    expect(sumCosts).toBe(30000);
+  });
+
+  it('includes parking/garage direct costs without distorting apartment allocation keys', async () => {
+    const { u1, u2, byCode } = await seedBaseScenario();
+    const units = (await app.inject({ method: 'GET', url: '/api/units' })).json();
+    const st01 = units.find((u: { code: string }) => u.code === 'ST01');
+
+    // House-wide expense (100000 cents area_sqm -> WE01 gets 70000, WE02 gets 30000)
+    await app.inject({
+      method: 'POST',
+      url: '/api/expenses',
+      payload: {
+        costCategoryId: byCode('grundsteuer').id,
+        title: 'Grundsteuer 2025',
+        paymentDate: '2025-05-01',
+        servicePeriodStart: '2025-01-01',
+        servicePeriodEnd: '2025-12-31',
+        amountCents: 100000,
+        allocationKey: 'area_sqm',
+      },
+    });
+
+    // Direct allocatable cost assigned to parking unit ST01
+    await app.inject({
+      method: 'POST',
+      url: '/api/expenses',
+      payload: {
+        costCategoryId: byCode('sonstige_betrk').id,
+        unitId: st01.id,
+        title: 'Schrankenwartung ST01',
+        paymentDate: '2025-06-01',
+        servicePeriodStart: '2025-01-01',
+        servicePeriodEnd: '2025-12-31',
+        amountCents: 12000,
+        isAllocatable: true,
+        allocationKey: 'units',
+      },
+    });
+
+    const settlement = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/utility-settlements',
+        payload: {
+          title: 'Stellplatz-Direktkosten 2025',
+          billingYear: 2025,
+          periodStart: '2025-01-01',
+          periodEnd: '2025-12-31',
+          settlementDate: '2026-02-01',
+          paymentDueDate: '2026-03-01',
+          advanceBasis: 'scheduled',
+        },
+      })
+    ).json();
+
+    const calc = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/utility-settlements/${settlement.id}/calculate`,
+      })
+    ).json();
+
+    const we01Stmt = calc.statements.find((s: { unitId: number }) => s.unitId === u1.id);
+    const st01Stmt = calc.statements.find((s: { unitId: number }) => s.unitId === st01.id);
+    expect(we01Stmt.operatingCostCents).toBe(70000);
+    expect(st01Stmt).toBeDefined();
+    expect(st01Stmt.operatingCostCents).toBe(12000);
+    expect(st01Stmt.lines).toHaveLength(1);
+
+    const sumAll = calc.statements.reduce(
+      (s: number, st: { totalCostCents: number }) => s + st.totalCostCents,
+      0
+    );
+    expect(sumAll).toBe(calc.totalCostCents);
+    expect(sumAll).toBe(112000);
+
+    // Deleting u2 must return 409 when leases are gone? Check deleteUnit FK guard directly:
+    // Use ST01 which has NO lease, only a utility_statement!
+    const delParkingFail = await app.inject({
+      method: 'DELETE',
+      url: `/api/units/${st01.id}`,
+    });
+    expect(delParkingFail.statusCode).toBe(409);
+
+    // Verify WE02 still only received its 30000 share of general costs
+    const we02Total = calc.statements
+      .filter((s: { unitId: number }) => s.unitId === u2.id)
+      .reduce((s: number, st: { totalCostCents: number }) => s + st.totalCostCents, 0);
+    expect(we02Total).toBe(30000);
+  });
+
+  it('prorates mid-month rent schedule changes accurately for scheduled utility advances', async () => {
+    const { u1, lease1, byCode } = await seedBaseScenario();
+
+    // WE01 initial: 10000 BK-VZ + 8000 HK-VZ
+    // From 2025-06-16 (mid-month in 30-day June): 16000 BK-VZ + 12000 HK-VZ
+    const schedRes = await app.inject({
+      method: 'POST',
+      url: `/api/leases/${lease1.id}/rent-schedules`,
+      payload: {
+        validFrom: '2025-06-16',
+        coldRentCents: 75000,
+        operatingCostAdvanceCents: 16000,
+        heatingAdvanceCents: 12000,
+        reason: 'Vorauszahlungsanpassung',
+      },
+    });
+    expect(schedRes.statusCode).toBe(201);
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/expenses',
+      payload: {
+        costCategoryId: byCode('grundsteuer').id,
+        title: 'Grundsteuer 2025',
+        paymentDate: '2025-05-01',
+        servicePeriodStart: '2025-01-01',
+        servicePeriodEnd: '2025-12-31',
+        amountCents: 100000,
+      },
+    });
+
+    const settlement = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/utility-settlements',
+        payload: {
+          title: 'Untermonatige Staffel 2025',
+          billingYear: 2025,
+          periodStart: '2025-01-01',
+          periodEnd: '2025-12-31',
+          settlementDate: '2026-02-01',
+          paymentDueDate: '2026-03-01',
+          advanceBasis: 'scheduled',
+        },
+      })
+    ).json();
+
+    const calc = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/utility-settlements/${settlement.id}/calculate`,
+      })
+    ).json();
+
+    const we01Stmt = calc.statements.find((s: { unitId: number }) => s.unitId === u1.id);
+    // Jan-May (5 * 10000) + Jun (15/30 * 10000 + 15/30 * 16000 = 13000) + Jul-Dec (6 * 16000) = 159000
+    expect(we01Stmt.operatingAdvanceCents).toBe(159000);
+    // Jan-May (5 * 8000) + Jun (15/30 * 8000 + 15/30 * 12000 = 10000) + Jul-Dec (6 * 12000) = 122000
+    expect(we01Stmt.heatingAdvanceCents).toBe(122000);
+    expect(we01Stmt.totalAdvanceCents).toBe(281000);
+  });
+
+  it('returns 409 when deleting a cost category referenced only by utility external costs', async () => {
+    const { u1 } = await seedBaseScenario();
+
+    const customCatRes = await app.inject({
+      method: 'POST',
+      url: '/api/cost-categories',
+      payload: {
+        name: 'Spezialmessdienst',
+        isAllocatable: true,
+        defaultAllocationKey: 'direct_external',
+        anlageVCategory: 'betriebskosten',
+      },
+    });
+    expect(customCatRes.statusCode).toBe(201);
+    const customCatId = customCatRes.json().id as number;
+
+    const settlement = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/utility-settlements',
+        payload: {
+          title: 'FK-Guard-Test 2025',
+          billingYear: 2025,
+          periodStart: '2025-01-01',
+          periodEnd: '2025-12-31',
+          settlementDate: '2026-02-01',
+          paymentDueDate: '2026-03-01',
+          advanceBasis: 'scheduled',
+        },
+      })
+    ).json();
+
+    const extRes = await app.inject({
+      method: 'POST',
+      url: `/api/utility-settlements/${settlement.id}/external-costs`,
+      payload: {
+        costCategoryId: customCatId,
+        unitId: u1.id,
+        baseCostCents: 1000,
+        consumptionCostCents: 2000,
+      },
+    });
+    expect(extRes.statusCode).toBe(201);
+
+    const delFail = await app.inject({
+      method: 'DELETE',
+      url: `/api/cost-categories/${customCatId}`,
+    });
+    expect(delFail.statusCode).toBe(409);
+  });
 });

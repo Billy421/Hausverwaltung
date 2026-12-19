@@ -102,6 +102,41 @@ export function formatDateDe(isoDate: string | null | undefined): string {
   return `${match[3]}.${match[2]}.${match[1]}`;
 }
 
+export function formatDateTimeDe(
+  isoTimestamp: string | null | undefined,
+  options?: { includeTime?: boolean }
+): string {
+  if (!isoTimestamp) return '—';
+  const trimmed = isoTimestamp.trim();
+  if (!trimmed) return '—';
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return formatDateDe(trimmed);
+  }
+
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed;
+
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) {
+    return trimmed;
+  }
+
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+  const yyyy = parsed.getFullYear();
+  const datePart = `${dd}.${mm}.${yyyy}`;
+
+  if (options?.includeTime === false) {
+    return datePart;
+  }
+
+  const hh = String(parsed.getHours()).padStart(2, '0');
+  const min = String(parsed.getMinutes()).padStart(2, '0');
+  return `${datePart} um ${hh}:${min} Uhr`;
+}
+
 export function formatAreaSqm(sqm: number | null | undefined): string {
   if (sqm === null || sqm === undefined) return '—';
   return `${numberFormatter.format(sqm)} m²`;

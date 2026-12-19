@@ -449,4 +449,106 @@ describe('Hausverwaltung API (Phase 2)', () => {
     expect(payoutRes.json().depositStatus).toBe('returned');
     expect(payoutRes.json().heldCents).toBe(0);
   });
+
+  it('uses occurrence index in CSV dedupe_hash so identical same-day bookings are imported cleanly and legacy hashes remain deduped', async () => {
+    const csvTwoSame = [
+      'Buchungstag;Valutadatum;Beguenstigter/Zahlungspflichtiger;IBAN;Verwendungszweck;Betrag',
+      '10.05.2026;10.05.2026;Bankgebuehr;DE11111111111111111111;Entgelt;-5,00',
+      '10.05.2026;10.05.2026;Bankgebuehr;DE11111111111111111111;Entgelt;-5,00',
+    ].join('\n');
+
+    const firstImport = await app.inject({
+      method: 'POST',
+      url: '/api/bank-transactions/import-csv',
+      payload: { csvText: csvTwoSame },
+    });
+    expect(firstImport.statusCode).toBe(201);
+    expect(firstImport.json().importedCount).toBe(2);
+    expect(firstImport.json().duplicateCount).toBe(0);
+
+    // Re-import exact same CSV -> both recognized as duplicates
+    const secondImport = await app.inject({
+      method: 'POST',
+      url: '/api/bank-transactions/import-csv',
+      payload: { csvText: csvTwoSame },
+    });
+    expect(secondImport.statusCode).toBe(201);
+    expect(secondImport.json().importedCount).toBe(0);
+    expect(secondImport.json().duplicateCount).toBe(2);
+
+    // Import with a 3rd identical row -> only 1 new imported
+    const csvThreeSame = [
+      'Buchungstag;Valutadatum;Beguenstigter/Zahlungspflichtiger;IBAN;Verwendungszweck;Betrag',
+      '10.05.2026;10.05.2026;Bankgebuehr;DE11111111111111111111;Entgelt;-5,00',
+      '10.05.2026;10.05.2026;Bankgebuehr;DE11111111111111111111;Entgelt;-5,00',
+      '10.05.2026;10.05.2026;Bankgebuehr;DE11111111111111111111;Entgelt;-5,00',
+    ].join('\n');
+
+    const thirdImport = await app.inject({
+      method: 'POST',
+      url: '/api/bank-transactions/import-csv',
+      payload: { csvText: csvThreeSame },
+    });
+    expect(thirdImport.statusCode).toBe(201);
+    expect(thirdImport.json().importedCount).toBe(1);
+    expect(thirdImport.json().duplicateCount).toBe(2);
+  });
+
+  it('hydrates bank transactions with linked expenses and blocks ignore/delete while linked', async () => {
+    const csvText = [
+      'Buchungstag;Valutadatum;Beguenstigter/Zahlungspflichtiger;IBAN;Verwendungszweck;Betrag',
+      '15.05.2026;15.05.2026;Hausmeisterdienst;DE22222222222222222222;Sammelrechnung;-300,00',
+    ].join('\n');
+    const imp = await app.inject({
+      method: 'POST',
+      url: '/api/bank-transactions/import-csv',
+      payload: { csvText },
+    });
+    expect(imp.statusCode).toBe(201);
+    const txId = imp.json().transactions[0].id as number;
+
+    const catsRes = await app.inject({ method: 'GET', url: '/api/cost-categories' });
+    const hauswart = catsRes.json().find((c: { code: string }) => c.code === 'hauswart');
+
+    // Partial expense allocation (120 € of 300 €)
+    const exp1Res = await app.inject({
+      method: 'POST',
+      url: '/api/expenses',
+      payload: {
+        costCategoryId: hauswart.id,
+        bankTransactionId: txId,
+        title: 'Hauswart Anteil Mai',
+        paymentDate: '2026-05-15',
+        servicePeriodStart: '2026-05-01',
+        servicePeriodEnd: '2026-05-31',
+        amountCents: 12000,
+      },
+    });
+    expect(exp1Res.statusCode).toBe(201);
+    const exp1Id = exp1Res.json().id as number;
+
+    const list1 = await app.inject({ method: 'GET', url: '/api/bank-transactions' });
+    const tx1 = list1.json().find((t: { id: number }) => t.id === txId);
+    expect(tx1.status).toBe('partial');
+    expect(tx1.allocatedCents).toBe(12000);
+    expect(tx1.remainingCents).toBe(18000);
+    expect(tx1.allocations).toHaveLength(1);
+    expect(tx1.allocations[0].kind).toBe('expense');
+    expect(tx1.allocations[0].expenseId).toBe(exp1Id);
+    expect(tx1.allocations[0].expenseTitle).toBe('Hauswart Anteil Mai');
+
+    // Ignore & delete must fail with 409 while linked to expense
+    const ignoreFail = await app.inject({
+      method: 'PATCH',
+      url: `/api/bank-transactions/${txId}`,
+      payload: { status: 'ignored' },
+    });
+    expect(ignoreFail.statusCode).toBe(409);
+
+    const deleteFail = await app.inject({
+      method: 'DELETE',
+      url: `/api/bank-transactions/${txId}`,
+    });
+    expect(deleteFail.statusCode).toBe(409);
+  });
 });

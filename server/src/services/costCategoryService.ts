@@ -201,5 +201,23 @@ export function deleteCostCategory(db: DatabaseSync, id: number): void {
       'Kostenart wird bereits in Ausgaben verwendet und kann nicht gelöscht werden. Sie können sie stattdessen deaktivieren.'
     );
   }
+
+  const utilityCostItemCount = toPlainRow<{ cnt: number }>(
+    db
+      .prepare('SELECT COUNT(*) AS cnt FROM utility_settlement_cost_items WHERE cost_category_id = ?')
+      .get(id)
+  );
+  const utilityExtCostCount = toPlainRow<{ cnt: number }>(
+    db
+      .prepare('SELECT COUNT(*) AS cnt FROM utility_external_costs WHERE cost_category_id = ?')
+      .get(id)
+  );
+  if ((utilityCostItemCount?.cnt ?? 0) + (utilityExtCostCount?.cnt ?? 0) > 0) {
+    throw new AppError(
+      409,
+      'Kostenart wird bereits in Nebenkostenabrechnungen verwendet und kann nicht gelöscht werden. Sie können sie stattdessen deaktivieren.'
+    );
+  }
+
   db.prepare('DELETE FROM cost_categories WHERE id = ?').run(id);
 }

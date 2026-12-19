@@ -235,6 +235,7 @@ export function importBankCsv(db: DatabaseSync, csvText: string): CsvImportResul
         purpose, source, import_batch_id, dedupe_hash, status, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, 'csv_import', ?, ?, 'unassigned', datetime('now'), datetime('now'))`
     );
+    const occurrenceCountByKey = new Map<string, number>();
 
     for (const row of dataRows) {
       const rawDate = row[dateCol] ?? '';
@@ -258,16 +259,28 @@ export function importBankCsv(db: DatabaseSync, csvText: string): CsvImportResul
       const purpose =
         purposeCol >= 0 && row[purposeCol] ? row[purposeCol].trim() : null;
 
-      const hashSource = [
+      const baseHashSource = [
         bookingDate,
         String(amountCents),
         counterpartyIban ?? '',
         (counterpartyName ?? '').toLowerCase(),
         (purpose ?? '').toLowerCase(),
       ].join('|');
-      const dedupeHash = crypto.createHash('sha256').update(hashSource).digest('hex');
+      const occurrenceIndex = occurrenceCountByKey.get(baseHashSource) ?? 0;
+      occurrenceCountByKey.set(baseHashSource, occurrenceIndex + 1);
 
-      const exists = toPlainRow<{ id: number }>(checkHashStmt.get(dedupeHash));
+      const dedupeHash = crypto
+        .createHash('sha256')
+        .update(`${baseHashSource}|${occurrenceIndex}`)
+        .digest('hex');
+      const legacyHash =
+        occurrenceIndex === 0
+          ? crypto.createHash('sha256').update(baseHashSource).digest('hex')
+          : null;
+
+      const exists =
+        toPlainRow<{ id: number }>(checkHashStmt.get(dedupeHash)) ??
+        (legacyHash ? toPlainRow<{ id: number }>(checkHashStmt.get(legacyHash)) : null);
       if (exists) {
         duplicateCount++;
         continue;

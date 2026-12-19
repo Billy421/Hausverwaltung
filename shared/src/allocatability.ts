@@ -223,9 +223,15 @@ const ALLOCATABILITY_KEYWORD_RULES: KeywordRule[] = [
     group: 'administration',
     label: 'Verwaltung / Finanzierung',
     terms: [
-      'hausverwaltung',
+      'hausverwaltungsgebühr',
+      'hausverwaltungskosten',
       'verwaltergebühr',
+      'verwalterhonorar',
+      'verwaltungsgebühr',
+      'verwaltungsvergütung',
       'verwaltungskosten',
+      'mietverwaltung',
+      'weg-verwaltung',
       'kontoführung',
       'bankgebühr',
       'mahngebühr',
@@ -526,9 +532,21 @@ export function evaluateAllocatabilityCheck(
     });
   }
 
+  if (answers.isInLeaseContract === 'no') {
+    return buildResult({
+      recommendation: 'non_allocatable',
+      headline: 'Empfehlung: Nicht umlagefähig',
+      explanation:
+        'Ohne wirksame Vereinbarung im Mietvertrag dürfen Kosten (insbesondere sonstige Betriebskosten nach § 2 Nr. 17 BetrKV) nicht auf die Mieter umgelegt werden.',
+      suggestedAllocatable: false,
+    });
+  }
+
   // Gemischte Rechnungen
   if (
     (answers.isRecurring === 'mixed' || answers.isMaintenanceOrRepair === 'mixed') &&
+    answers.isRecurring !== null &&
+    answers.isMaintenanceOrRepair !== null &&
     answers.isAdminOrFinance !== null
   ) {
     return buildResult({
@@ -548,16 +566,6 @@ export function evaluateAllocatabilityCheck(
     answers.isInLeaseContract === null
   ) {
     return null;
-  }
-
-  if (answers.isInLeaseContract === 'no') {
-    return buildResult({
-      recommendation: 'non_allocatable',
-      headline: 'Empfehlung: Nicht umlagefähig',
-      explanation:
-        'Ohne wirksame Vereinbarung im Mietvertrag dürfen Kosten (insbesondere sonstige Betriebskosten nach § 2 Nr. 17 BetrKV) nicht auf die Mieter umgelegt werden.',
-      suggestedAllocatable: false,
-    });
   }
 
   if (answers.isInLeaseContract === 'unsure') {

@@ -56,8 +56,20 @@ describe('allocatability helpers', () => {
     expect(repairHits[0].matchedTerms).toContain('notdienst');
     expect(repairHits[0].matchedTerms).toContain('ersatzteil');
 
-    const adminHits = detectAllocatabilityFlags('Rechnung Hausverwaltung und Kontoführung');
+    const adminHits = detectAllocatabilityFlags('Rechnung Hausverwaltungsgebühr und Kontoführung');
     expect(adminHits.map((h) => h.group)).toEqual(['administration']);
+
+    // Recipient address containing "Hausverwaltung" must not trigger a false positive
+    expect(
+      detectAllocatabilityFlags('An: Hausverwaltung Mustermann GmbH\nTrinkwasserversorgung 2026')
+    ).toEqual([]);
+
+    expect(detectAllocatabilityFlags('Verwalterhonorar 2026').map((h) => h.group)).toEqual([
+      'administration',
+    ]);
+    expect(detectAllocatabilityFlags('WEG-Verwaltung Abrechnung').map((h) => h.group)).toEqual([
+      'administration',
+    ]);
 
     const insuranceHits = detectAllocatabilityFlags('Rechtsschutz- und Mietausfallversicherung');
     expect(insuranceHits.map((h) => h.group)).toEqual(['non_allocatable_insurance']);
@@ -164,7 +176,7 @@ describe('allocatability helpers', () => {
       })?.recommendation
     ).toBe('split');
 
-    // Nicht im Mietvertrag
+    // Nicht im Mietvertrag (auch bei mixed oder unvollständigen Fragen sofort non_allocatable)
     expect(
       evaluateAllocatabilityCheck({
         isRecurring: 'yes',
@@ -173,6 +185,34 @@ describe('allocatability helpers', () => {
         isInLeaseContract: 'no',
       })?.recommendation
     ).toBe('non_allocatable');
+
+    expect(
+      evaluateAllocatabilityCheck({
+        isRecurring: 'yes',
+        isMaintenanceOrRepair: 'mixed',
+        isAdminOrFinance: 'no',
+        isInLeaseContract: 'no',
+      })?.recommendation
+    ).toBe('non_allocatable');
+
+    expect(
+      evaluateAllocatabilityCheck({
+        isRecurring: null,
+        isMaintenanceOrRepair: null,
+        isAdminOrFinance: null,
+        isInLeaseContract: 'no',
+      })?.recommendation
+    ).toBe('non_allocatable');
+
+    // Mixed bei noch fehlender Frage 2 -> noch keine voreilige Empfehlung
+    expect(
+      evaluateAllocatabilityCheck({
+        isRecurring: 'mixed',
+        isMaintenanceOrRepair: null,
+        isAdminOrFinance: 'no',
+        isInLeaseContract: null,
+      })
+    ).toBeNull();
 
     // Unsicher -> vorläufig umlagefähig
     const unsure = evaluateAllocatabilityCheck({

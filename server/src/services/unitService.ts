@@ -449,5 +449,15 @@ export function deleteUnit(db: DatabaseSync, unitId: number): void {
     );
   }
 
+  const utilityStmtCount = toPlainRow<{ cnt: number }>(
+    db.prepare('SELECT COUNT(*) AS cnt FROM utility_statements WHERE unit_id = ?').get(unitId)
+  );
+  if ((utilityStmtCount?.cnt ?? 0) > 0) {
+    throw new AppError(
+      409,
+      'Diese Einheit kann nicht gelöscht werden, da für sie bereits Nebenkosten-Einzelabrechnungen vorliegen.'
+    );
+  }
+
   db.prepare('DELETE FROM units WHERE id = ?').run(unitId);
 }

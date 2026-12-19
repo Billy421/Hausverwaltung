@@ -379,7 +379,7 @@ export function BankTransactionsTab() {
                     {tx.amountCents >= 0 ? '+' : ''}
                     {formatCents(tx.amountCents)}
                   </span>
-                  {tx.amountCents > 0 && tx.remainingCents > 0 && tx.remainingCents < tx.amountCents && (
+                  {tx.remainingCents > 0 && tx.allocatedCents > 0 && (
                     <span className="text-xs tabular-nums text-slate-500">
                       Noch offen: {formatCents(tx.remainingCents)}
                     </span>
@@ -398,7 +398,9 @@ export function BankTransactionsTab() {
                       <Check className="h-3 w-3" />
                       {al.kind === 'rent'
                         ? `Miete ${al.unitCode} (${formatBillingMonthDe(al.billingMonth)})`
-                        : `Kaution ${al.unitCode} (${DEPOSIT_TX_TYPE_LABELS[al.depositTransactionType ?? 'payment_in']})`}
+                        : al.kind === 'expense'
+                          ? `Ausgabe ${al.expenseTitle ?? `#${al.expenseId ?? al.id}`}${al.unitCode ? ` (${al.unitCode})` : ''}`
+                          : `Kaution ${al.unitCode} (${DEPOSIT_TX_TYPE_LABELS[al.depositTransactionType ?? 'payment_in']})`}
                       : {formatCents(al.amountCents)}
                     </span>
                   ))}

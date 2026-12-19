@@ -50,6 +50,10 @@ function roundConsumption(val: number): number {
   return Math.round(val * 1000) / 1000;
 }
 
+function allowsReadingReset(readingType: MeterReadingType): boolean {
+  return readingType === 'initial' || readingType === 'meter_change';
+}
+
 function computeReadingsWithConsumption(ascRows: MeterReadingRow[]): MeterReadingDetail[] {
   const detailsAsc: MeterReadingDetail[] = [];
 
@@ -57,8 +61,15 @@ function computeReadingsWithConsumption(ascRows: MeterReadingRow[]): MeterReadin
     const cur = ascRows[i];
     const prev = i > 0 ? ascRows[i - 1] : null;
     let consumptionSincePrevious: number | null = null;
-    if (prev && cur.reading_type !== 'initial') {
-      consumptionSincePrevious = roundConsumption(cur.reading_value - prev.reading_value);
+    if (prev) {
+      const isReset =
+        cur.reading_type === 'initial' ||
+        prev.reading_type === 'final' ||
+        (cur.reading_type === 'meter_change' &&
+          (cur.reading_value < prev.reading_value || prev.reading_type === 'meter_change'));
+      if (!isReset) {
+        consumptionSincePrevious = roundConsumption(cur.reading_value - prev.reading_value);
+      }
     }
 
     detailsAsc.push({
@@ -333,14 +344,14 @@ function validateReadingChronology(
     }
   }
 
-  if (readingType !== 'initial' && prev && readingValue < prev.reading_value) {
+  if (!allowsReadingReset(readingType) && prev && readingValue < prev.reading_value) {
     throw new AppError(
       400,
-      'Zählerstand darf nicht kleiner als der vorherige Stand sein (außer bei Anfangsstand).'
+      'Zählerstand darf nicht kleiner als der vorherige Stand sein (außer bei Anfangsstand oder Zählerwechsel).'
     );
   }
 
-  if (next && next.reading_type !== 'initial' && readingValue > next.reading_value) {
+  if (next && !allowsReadingReset(next.reading_type) && readingValue > next.reading_value) {
     throw new AppError(
       400,
       'Zählerstand darf nicht größer als der nachfolgende Stand sein.'

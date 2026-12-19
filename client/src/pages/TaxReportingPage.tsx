@@ -15,6 +15,7 @@ import {
   type AnlageVCategory,
   formatCents,
   formatDateDe,
+  formatDateTimeDe,
 } from '@hausverwaltung/shared';
 import { EuroInput } from '../components/ui/EuroInput';
 import { useToast } from '../components/ui/ToastProvider';
@@ -412,7 +413,7 @@ export function TaxReportingPage() {
                   </div>
                   {report.settings.updatedAt && (
                     <span className="text-xs text-slate-400">
-                      Zuletzt gespeichert: {formatDateDe(report.settings.updatedAt.slice(0, 10))}
+                      Zuletzt gespeichert: {formatDateTimeDe(report.settings.updatedAt)}
                     </span>
                   )}
                 </div>

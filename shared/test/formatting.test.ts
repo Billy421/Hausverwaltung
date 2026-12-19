@@ -6,6 +6,7 @@ import {
   formatCents,
   formatCentsInput,
   formatDateDe,
+  formatDateTimeDe,
   parseEuroToCents,
 } from '../src/formatting.js';
 
@@ -47,5 +48,29 @@ describe('formatting helpers', () => {
     expect(formatBillingMonthDe('2026-12')).toBe('Dezember 2026');
     expect(formatBillingMonthDe('2026-01')).toBe('Januar 2026');
     expect(addDaysIso('2026-12-25', 10)).toBe('2027-01-04');
+  });
+
+  it('formats ISO and SQLite UTC timestamps in local time', () => {
+    const iso = '2026-12-19T23:45:00.000Z';
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const expectedDate = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+    const expectedTime = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    expect(formatDateTimeDe(iso)).toBe(`${expectedDate} um ${expectedTime} Uhr`);
+    expect(formatDateTimeDe(iso, { includeTime: false })).toBe(expectedDate);
+
+    // SQLite UTC format with space separator
+    expect(formatDateTimeDe('2026-12-19 23:45:00')).toBe(
+      `${expectedDate} um ${expectedTime} Uhr`
+    );
+
+    // Plain ISO date stays unchanged without timezone shift
+    expect(formatDateTimeDe('2026-12-19')).toBe('19.12.2026');
+    expect(formatDateTimeDe('2026-12-19', { includeTime: false })).toBe('19.12.2026');
+
+    expect(formatDateTimeDe(null)).toBe('—');
+    expect(formatDateTimeDe('')).toBe('—');
+    expect(formatDateTimeDe('kein-datum')).toBe('kein-datum');
   });
 });

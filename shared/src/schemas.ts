@@ -720,10 +720,12 @@ export interface BankTransactionSuggestion {
 
 export interface BankTransactionAllocationInfo {
   id: number;
-  kind: 'rent' | 'deposit';
+  kind: 'rent' | 'deposit' | 'expense';
   rentChargeId: number | null;
-  leaseId: number;
-  unitCode: string;
+  leaseId: number | null;
+  expenseId: number | null;
+  expenseTitle: string | null;
+  unitCode: string | null;
   billingMonth: string | null;
   depositTransactionType: DepositTransactionType | null;
   amountCents: number;

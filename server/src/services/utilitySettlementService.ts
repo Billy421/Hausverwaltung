@@ -356,12 +356,55 @@ function getParticipatingUnits(db: DatabaseSync): ParticipatingUnitRow[] {
   );
 }
 
-function buildOccupancySlices(
+function getUnitsByIds(db: DatabaseSync, unitIds: number[]): ParticipatingUnitRow[] {
+  if (unitIds.length === 0) return [];
+  const placeholders = unitIds.map(() => '?').join(', ');
+  return toPlainRows<ParticipatingUnitRow>(
+    db
+      .prepare(
+        `SELECT id, code, name, unit_type, area_sqm, status, sort_order
+         FROM units
+         WHERE id IN (${placeholders})
+         ORDER BY sort_order ASC, code ASC`
+      )
+      .all(...unitIds)
+  );
+}
+
+function collectDirectOnlyUnits(
   db: DatabaseSync,
+  participatingUnits: ParticipatingUnitRow[],
+  costItems: Array<{ included: boolean; totalAmountCents: number; unitId: number | null }>,
+  externalCosts: Array<{ totalCostCents: number; unitId: number }>
+): ParticipatingUnitRow[] {
+  const participatingIds = new Set(participatingUnits.map((u) => u.id));
+  const extraIds = new Set<number>();
+
+  for (const item of costItems) {
+    if (
+      item.included &&
+      item.totalAmountCents !== 0 &&
+      item.unitId !== null &&
+      !participatingIds.has(item.unitId)
+    ) {
+      extraIds.add(item.unitId);
+    }
+  }
+  for (const ext of externalCosts) {
+    if (ext.totalCostCents !== 0 && !participatingIds.has(ext.unitId)) {
+      extraIds.add(ext.unitId);
+    }
+  }
+
+  return getUnitsByIds(db, Array.from(extraIds));
+}
+
+function buildOccupancySlicesForUnits(
+  db: DatabaseSync,
+  units: ParticipatingUnitRow[],
   periodStart: string,
   periodEnd: string
 ): OccupancySlice[] {
-  const units = getParticipatingUnits(db);
   if (units.length === 0) return [];
 
   const totalPeriodDays = daysBetweenInclusive(periodStart, periodEnd);
@@ -726,18 +769,43 @@ function computeConsumptionByUnit(
     if (mReadings.length < 2) continue;
 
     // Referenzstand: letzter Stand <= periodStart (oder frühester Stand im Zeitraum)
-    let startReading = mReadings.filter((r) => r.reading_date <= periodStart).pop();
-    if (!startReading) {
-      startReading = mReadings.find(
+    let startIdx = -1;
+    for (let i = 0; i < mReadings.length; i++) {
+      if (mReadings[i].reading_date <= periodStart) {
+        startIdx = i;
+      }
+    }
+    if (startIdx === -1) {
+      startIdx = mReadings.findIndex(
         (r) => r.reading_date >= periodStart && r.reading_date <= periodEnd
       );
     }
-    const endReading = mReadings[mReadings.length - 1];
-    if (!startReading || !endReading || endReading.reading_date <= startReading.reading_date) {
+    if (startIdx === -1 || startIdx >= mReadings.length - 1) {
+      continue;
+    }
+    if (mReadings[mReadings.length - 1].reading_date <= mReadings[startIdx].reading_date) {
       continue;
     }
 
-    const diff = Math.max(0, Math.round((endReading.reading_value - startReading.reading_value) * 1000) / 1000);
+    let meterConsumption = 0;
+    for (let i = startIdx + 1; i < mReadings.length; i++) {
+      const prev = mReadings[i - 1];
+      const cur = mReadings[i];
+      const isResetBoundary =
+        cur.reading_type === 'initial' ||
+        prev.reading_type === 'final' ||
+        (cur.reading_type === 'meter_change' &&
+          (cur.reading_value < prev.reading_value || prev.reading_type === 'meter_change'));
+      if (isResetBoundary) {
+        continue;
+      }
+      const delta = cur.reading_value - prev.reading_value;
+      if (delta > 0) {
+        meterConsumption += delta;
+      }
+    }
+
+    const diff = Math.round(meterConsumption * 1000) / 1000;
     byUnit.set(meter.unit_id, (byUnit.get(meter.unit_id) ?? 0) + diff);
     totalConsumption += diff;
   }
@@ -810,25 +878,42 @@ function computeLeaseAdvances(
       return { operatingAdvanceCents: 0, heatingAdvanceCents: 0 };
     }
 
-    for (const m of months) {
-      const ov = overlapInterval(sliceStart, sliceEnd, m.monthStart, m.monthEnd);
-      if (!ov) continue;
+    // Bei gleichem valid_from gewinnt der letzte Eintrag (ORDER BY valid_from ASC, id ASC)
+    const dedupedSchedules: RentScheduleRow[] = [];
+    for (const s of schedules) {
+      if (
+        dedupedSchedules.length > 0 &&
+        dedupedSchedules[dedupedSchedules.length - 1].valid_from === s.valid_from
+      ) {
+        dedupedSchedules[dedupedSchedules.length - 1] = s;
+      } else {
+        dedupedSchedules.push(s);
+      }
+    }
 
-      let effective = schedules[0];
-      for (const s of schedules) {
-        if (s.valid_from <= m.monthEnd) {
-          effective = s;
-        }
+    for (const m of months) {
+      const monthSliceOv = overlapInterval(sliceStart, sliceEnd, m.monthStart, m.monthEnd);
+      if (!monthSliceOv) continue;
+
+      let monthOpWeighted = 0;
+      let monthHeatWeighted = 0;
+
+      for (let i = 0; i < dedupedSchedules.length; i++) {
+        const s = dedupedSchedules[i];
+        if (s.valid_from > monthSliceOv.end) break;
+        const segEnd =
+          i + 1 < dedupedSchedules.length
+            ? addDaysIso(dedupedSchedules[i + 1].valid_from, -1)
+            : monthSliceOv.end;
+        const segOv = overlapInterval(monthSliceOv.start, monthSliceOv.end, s.valid_from, segEnd);
+        if (!segOv) continue;
+
+        monthOpWeighted += s.operating_cost_advance_cents * segOv.days;
+        monthHeatWeighted += s.heating_advance_cents * segOv.days;
       }
 
-      if (effective.valid_from > m.monthEnd) continue;
-
-      operatingAdvanceCents += Math.round(
-        (effective.operating_cost_advance_cents * ov.days) / m.daysInMonth
-      );
-      heatingAdvanceCents += Math.round(
-        (effective.heating_advance_cents * ov.days) / m.daysInMonth
-      );
+      operatingAdvanceCents += Math.round(monthOpWeighted / m.daysInMonth);
+      heatingAdvanceCents += Math.round(monthHeatWeighted / m.daysInMonth);
     }
     return { operatingAdvanceCents, heatingAdvanceCents };
   }
@@ -1056,8 +1141,12 @@ export function getUtilitySettlementById(
     notes: r.notes,
   }));
 
-  const units = getParticipatingUnits(db);
-  const slices = buildOccupancySlices(db, row.period_start, row.period_end);
+  const participatingUnits = getParticipatingUnits(db);
+  const extraDirectUnits = collectDirectOnlyUnits(db, participatingUnits, costItems, externalCosts);
+  const slices = [
+    ...buildOccupancySlicesForUnits(db, participatingUnits, row.period_start, row.period_end),
+    ...buildOccupancySlicesForUnits(db, extraDirectUnits, row.period_start, row.period_end),
+  ];
   const occupancyPreview: UtilityOccupancySlicePreview[] = slices.map((s) => ({
     unitId: s.unitId,
     unitCode: s.unitCode,
@@ -1160,7 +1249,7 @@ export function getUtilitySettlementById(
     costItems,
     externalCosts,
     externalBookedSummary,
-    units,
+    participatingUnits,
     slices
   );
 
@@ -1664,7 +1753,60 @@ export function calculateUtilitySettlement(
       throw new AppError(400, 'Keine Wohn- oder Gewerbeeinheiten für die Abrechnung vorhanden.');
     }
 
-    const slices = buildOccupancySlices(db, settlement.period_start, settlement.period_end);
+    const costItems = toPlainRows<CostItemJoinedRow>(
+      db
+        .prepare(
+          `SELECT ci.*,
+                  cc.code AS cost_category_code,
+                  cc.name AS cost_category_name,
+                  u.code AS unit_code,
+                  u.name AS unit_name
+           FROM utility_settlement_cost_items ci
+           JOIN cost_categories cc ON cc.id = ci.cost_category_id
+           LEFT JOIN units u ON u.id = ci.unit_id
+           WHERE ci.settlement_id = ? AND ci.included = 1
+           ORDER BY ci.sort_order ASC, ci.id ASC`
+        )
+        .all(settlementId)
+    );
+
+    const extRows = toPlainRows<ExternalCostJoinedRow>(
+      db
+        .prepare(
+          `SELECT ec.*, cc.code AS cost_category_code, cc.name AS cost_category_name,
+                  cc.betrkv_paragraph, cc.sort_order, u.code AS unit_code, u.name AS unit_name
+           FROM utility_external_costs ec
+           JOIN cost_categories cc ON cc.id = ec.cost_category_id
+           JOIN units u ON u.id = ec.unit_id
+           WHERE ec.settlement_id = ?
+           ORDER BY cc.sort_order ASC, ec.id ASC`
+        )
+        .all(settlementId)
+    );
+
+    const extraDirectUnits = collectDirectOnlyUnits(
+      db,
+      units,
+      costItems.map((ci) => ({
+        included: ci.included === 1,
+        totalAmountCents: ci.total_amount_cents,
+        unitId: ci.unit_id,
+      })),
+      extRows.map((ext) => ({
+        totalCostCents: ext.total_cost_cents,
+        unitId: ext.unit_id,
+      }))
+    );
+    const participatingUnitIds = new Set(units.map((u) => u.id));
+    const slices = [
+      ...buildOccupancySlicesForUnits(db, units, settlement.period_start, settlement.period_end),
+      ...buildOccupancySlicesForUnits(
+        db,
+        extraDirectUnits,
+        settlement.period_start,
+        settlement.period_end
+      ),
+    ];
     if (slices.length === 0) {
       throw new AppError(400, 'Keine Nutzungszeiträume ermittelt.');
     }
@@ -1701,8 +1843,9 @@ export function calculateUtilitySettlement(
     const totalBuildingAreaSqm = units.reduce((sum, u) => sum + u.area_sqm, 0);
     const totalUnitCount = units.length;
     const totalAreaDays = totalBuildingAreaSqm * totalPeriodDays;
-    const totalUnitDays = totalUnitCount * totalPeriodDays;
-    const totalPersonDays = slices.reduce((sum, s) => sum + s.personCount * s.occupancyDays, 0);
+    const totalPersonDays = slices
+      .filter((s) => participatingUnitIds.has(s.unitId))
+      .reduce((sum, s) => sum + s.personCount * s.occupancyDays, 0);
 
     interface PendingLine {
       costCategoryId: number | null;
@@ -1719,23 +1862,6 @@ export function calculateUtilitySettlement(
     }
 
     const linesBySliceIdx = slices.map(() => [] as PendingLine[]);
-
-    const costItems = toPlainRows<CostItemJoinedRow>(
-      db
-        .prepare(
-          `SELECT ci.*,
-                  cc.code AS cost_category_code,
-                  cc.name AS cost_category_name,
-                  u.code AS unit_code,
-                  u.name AS unit_name
-           FROM utility_settlement_cost_items ci
-           JOIN cost_categories cc ON cc.id = ci.cost_category_id
-           LEFT JOIN units u ON u.id = ci.unit_id
-           WHERE ci.settlement_id = ? AND ci.included = 1
-           ORDER BY ci.sort_order ASC, ci.id ASC`
-        )
-        .all(settlementId)
-    );
 
     for (const item of costItems) {
       if (item.total_amount_cents === 0) continue;
@@ -1792,28 +1918,36 @@ export function calculateUtilitySettlement(
         effectiveKey = 'units';
       }
 
+      const targetIndices: number[] = [];
       const weights: number[] = [];
       let totalBasisLabel = '';
       const unitShareLabels: string[] = [];
 
+      const participatingSlices = slices
+        .map((s, idx) => ({ s, idx }))
+        .filter(({ s }) => participatingUnitIds.has(s.unitId));
+
       if (effectiveKey === 'area_sqm') {
         totalBasisLabel = `${formatNumberDe(totalBuildingAreaSqm, 2)} m² × ${totalPeriodDays} Tage`;
-        for (const s of slices) {
+        for (const { s, idx } of participatingSlices) {
+          targetIndices.push(idx);
           weights.push(s.unitAreaSqm * s.occupancyDays);
           unitShareLabels.push(`${formatNumberDe(s.unitAreaSqm, 2)} m² × ${s.occupancyDays} T.`);
         }
       } else if (effectiveKey === 'person_days') {
         totalBasisLabel = `${formatNumberDe(totalPersonDays, 0)} Personentage`;
-        for (const s of slices) {
+        for (const { s, idx } of participatingSlices) {
           const pd = s.personCount * s.occupancyDays;
+          targetIndices.push(idx);
           weights.push(pd);
           unitShareLabels.push(`${s.personCount} Pers. × ${s.occupancyDays} T. (${pd})`);
         }
       } else if (effectiveKey === 'consumption' && consumptionData) {
         totalBasisLabel = `${formatNumberDe(consumptionData.totalConsumption, 2)} ${consumptionData.measurementUnit}`;
-        for (const s of slices) {
+        for (const { s, idx } of participatingSlices) {
           const unitCons = consumptionData.byUnit.get(s.unitId) ?? 0;
           const sliceCons = totalPeriodDays > 0 ? (unitCons * s.occupancyDays) / totalPeriodDays : 0;
+          targetIndices.push(idx);
           weights.push(sliceCons);
           unitShareLabels.push(
             `${formatNumberDe(sliceCons, 2)} ${consumptionData.measurementUnit} (${s.occupancyDays} T.)`
@@ -1822,7 +1956,8 @@ export function calculateUtilitySettlement(
       } else {
         // units
         totalBasisLabel = `${totalUnitCount} Einheiten × ${totalPeriodDays} Tage`;
-        for (const s of slices) {
+        for (const { s, idx } of participatingSlices) {
+          targetIndices.push(idx);
           weights.push(s.occupancyDays);
           unitShareLabels.push(`1 Einheit × ${s.occupancyDays} T.`);
         }
@@ -1831,9 +1966,9 @@ export function calculateUtilitySettlement(
       const totalWeight = weights.reduce((sum, w) => sum + w, 0);
       const distributed = distributeCents(item.total_amount_cents, weights);
 
-      slices.forEach((_s, idx) => {
-        const ratio = totalWeight > 0 ? weights[idx] / totalWeight : 0;
-        linesBySliceIdx[idx].push({
+      targetIndices.forEach((sliceIdx, pos) => {
+        const ratio = totalWeight > 0 ? weights[pos] / totalWeight : 0;
+        linesBySliceIdx[sliceIdx].push({
           costCategoryId: item.cost_category_id,
           lineType: 'operating',
           label: item.label,
@@ -1841,29 +1976,15 @@ export function calculateUtilitySettlement(
           allocationKey: effectiveKey,
           totalCostCents: item.total_amount_cents,
           totalBasisLabel,
-          unitShareLabel: unitShareLabels[idx],
+          unitShareLabel: unitShareLabels[pos],
           shareRatio: ratio,
-          allocatedCents: distributed[idx],
+          allocatedCents: distributed[pos],
           sortOrder: item.sort_order,
         });
       });
     }
 
     // Externe Messdienstleister (Heizung / Warmwasser)
-    const extRows = toPlainRows<ExternalCostJoinedRow>(
-      db
-        .prepare(
-          `SELECT ec.*, cc.code AS cost_category_code, cc.name AS cost_category_name,
-                  cc.betrkv_paragraph, cc.sort_order, u.code AS unit_code, u.name AS unit_name
-           FROM utility_external_costs ec
-           JOIN cost_categories cc ON cc.id = ec.cost_category_id
-           JOIN units u ON u.id = ec.unit_id
-           WHERE ec.settlement_id = ?
-           ORDER BY cc.sort_order ASC, ec.id ASC`
-        )
-        .all(settlementId)
-    );
-
     for (const ext of extRows) {
       if (ext.total_cost_cents === 0) continue;
 
