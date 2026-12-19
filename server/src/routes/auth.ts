@@ -1,0 +1,79 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  authChangePasswordSchema,
+  authDisableSchema,
+  authLoginSchema,
+  authSetupSchema,
+} from '@hausverwaltung/shared';
+import {
+  buildClearCookieHeader,
+  buildSessionCookieHeader,
+  changePassword,
+  disablePassword,
+  getAuthStatus,
+  isAuthEnabled,
+  isRequestAuthenticated,
+  loginWithPassword,
+  revokeAllSessions,
+  setupPassword,
+} from '../services/authService.js';
+
+function isHttpsRequest(request: FastifyRequest): boolean {
+  const forwarded = request.headers['x-forwarded-proto'];
+  const proto = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return request.protocol === 'https' || proto === 'https';
+}
+
+export function registerAuthRoutes(app: FastifyInstance, db: DatabaseSync): void {
+  app.get('/api/auth/status', async (request) => {
+    return getAuthStatus(db, request.headers.cookie);
+  });
+
+  app.post('/api/auth/login', async (request, reply) => {
+    const input = authLoginSchema.parse(request.body);
+    const { token } = await loginWithPassword(db, input.password, request.ip || 'global');
+    return reply
+      .header('Set-Cookie', buildSessionCookieHeader(token, isHttpsRequest(request)))
+      .send({ enabled: true, authenticated: true });
+  });
+
+  app.post('/api/auth/logout', async (request, reply) => {
+    if (isAuthEnabled(db) && isRequestAuthenticated(db, request.headers.cookie)) {
+      revokeAllSessions(db);
+    }
+    return reply
+      .header('Set-Cookie', buildClearCookieHeader(isHttpsRequest(request)))
+      .send({ ok: true });
+  });
+
+  app.post('/api/auth/setup', async (request, reply) => {
+    const input = authSetupSchema.parse(request.body);
+    const { token } = await setupPassword(db, input.password);
+    return reply
+      .status(201)
+      .header('Set-Cookie', buildSessionCookieHeader(token, isHttpsRequest(request)))
+      .send({ enabled: true, authenticated: true });
+  });
+
+  app.post('/api/auth/change-password', async (request, reply) => {
+    const input = authChangePasswordSchema.parse(request.body);
+    const { token } = await changePassword(
+      db,
+      input.currentPassword,
+      input.newPassword,
+      request.ip || 'global'
+    );
+    return reply
+      .header('Set-Cookie', buildSessionCookieHeader(token, isHttpsRequest(request)))
+      .send({ enabled: true, authenticated: true });
+  });
+
+  app.post('/api/auth/disable', async (request, reply) => {
+    const input = authDisableSchema.parse(request.body);
+    await disablePassword(db, input.currentPassword, request.ip || 'global');
+    return reply
+      .header('Set-Cookie', buildClearCookieHeader(isHttpsRequest(request)))
+      .send({ enabled: false, authenticated: true });
+  });
+}

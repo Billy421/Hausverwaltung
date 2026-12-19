@@ -1,0 +1,29 @@
+{
+  "name": "hausverwaltung",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lokale Web-App für die Verwaltung eines privaten Mietshauses",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w shared",
+    "build": "npm run build -w shared && npm run build -w client && npm run build -w server",
+    "build:exe": "npm run build && node scripts/build-exe.mjs",
+    "dev": "npm run build -w shared && concurrently -n shared,server,client -c cyan,green,magenta \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",
+    "start": "node server/dist/index.js",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client",
+    "check:help": "tsx scripts/check-help-sync.ts",
+    "test": "npm run check:help && npm run test -w shared && npm run test -w server && npm run test -w client",
+    "test:coverage": "npm run test:coverage -w shared && npm run test:coverage -w server && npm run test:coverage -w client",
+    "seed": "npm run build -w shared && npm run seed -w server",
+    "import:immocloud": "npm run build -w shared && npm run import:immocloud -w server --"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.7",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  }
+}
