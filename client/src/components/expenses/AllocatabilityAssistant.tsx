@@ -455,7 +455,7 @@ export function AllocatabilityCheckPanel({
                   <p className="font-semibold">{checkResult.headline}</p>
                   <p className="leading-relaxed">{checkResult.explanation}</p>
                   {checkResult.categoryHint && (
-                    <div className="flex items-start gap-1.5 rounded-md border border-black/10 bg-white/70 px-2.5 py-1.5 text-[11px]">
+                    <div className="flex items-start gap-1.5 rounded-md border border-slate-200 bg-white/70 px-2.5 py-1.5 text-[11px]">
                       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-75" />
                       <p className="leading-relaxed">
                         <span className="font-semibold">Hinweis zur Kostenart: </span>

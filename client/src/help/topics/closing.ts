@@ -80,11 +80,17 @@ export const CLOSING_TOPICS: HelpTopic[] = [
     title: 'Backup & Sicherheit',
     shortTitle: 'Backup & Sicherheit',
     summary:
-      'Erstellen Sie vollständige Ein-Klick-ZIP-Backups von Datenbank und Belegarchiv und richten Sie bei Bedarf einen lokalen Passwortschutz ein.',
+      'Wählen Sie das Farbschema (Hell-/Dunkelmodus), erstellen Sie vollständige Ein-Klick-ZIP-Backups von Datenbank und Belegarchiv und richten Sie bei Bedarf einen lokalen Passwortschutz ein.',
     primaryRoute: '/einstellungen',
     routePatterns: ['/einstellungen'],
     coveredFiles: ['pages/SettingsBackupPage.tsx', 'components/AuthGate.tsx'],
     keywords: [
+      'darstellung',
+      'dark mode',
+      'dunkelmodus',
+      'hellmodus',
+      'theme',
+      'farbschema',
       'backup',
       'sicherung',
       'zip',
@@ -103,6 +109,23 @@ export const CLOSING_TOPICS: HelpTopic[] = [
     ],
     lastUpdated: '2026-12-21',
     sections: [
+      {
+        id: 'darstellung',
+        heading: 'Darstellung (Hell- & Dunkelmodus)',
+        paragraphs: [
+          'Standardmäßig folgt die Oberfläche automatisch der Hell-/Dunkel-Einstellung Ihres Betriebssystems bzw. Browsers. Unter „Darstellung“ können Sie das Farbschema dauerhaft festlegen.',
+        ],
+        bullets: [
+          {
+            label: 'System, Hell oder Dunkel',
+            text: 'Wählen Sie zwischen „System“ (automatisch), „Hell“ oder „Dunkel“. Die Auswahl wird lokal im Browser gespeichert und automatisch zwischen offenen Tabs synchronisiert.',
+          },
+          {
+            label: 'Schnellschalter',
+            text: 'Unten in der Seitenleiste (sowie mobil in der Kopfleiste) können Sie das Design jederzeit schnell umschalten. Wenn Sie dabei zur aktuellen Systemeinstellung zurückkehren, folgt die App wieder automatisch dem System.',
+          },
+        ],
+      },
       {
         id: 'zip-backup',
         heading: 'Ein-Klick-ZIP-Backup',

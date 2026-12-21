@@ -24,7 +24,7 @@ export const GETTING_STARTED_TOPICS: HelpTopic[] = [
       'start.bat',
       'hausverwaltung.exe',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-21',
     sections: [
       {
         id: 'einrichtung',
@@ -56,6 +56,10 @@ export const GETTING_STARTED_TOPICS: HelpTopic[] = [
           {
             label: 'Datums- und Geldformate',
             text: 'Beträge werden deutsch formatiert (z. B. 1.250,00 €) und intern exakt in Cent berechnet. Datumsangaben erscheinen als TT.MM.JJJJ.',
+          },
+          {
+            label: 'Hell- & Dunkelmodus',
+            text: 'Die Anwendung folgt standardmäßig dem Farbschema Ihres Betriebssystems. Sie können es über den Schalter unten in der Seitenleiste wechseln oder unter „Backup & Sicherheit“ dauerhaft auf Hell, Dunkel oder System einstellen.',
           },
         ],
         tip: 'Die Online-Hilfe ist fest in die Anwendung integriert und funktioniert vollständig offline – sowohl im Browser über start.bat als auch in der eigenständigen Hausverwaltung.exe.',

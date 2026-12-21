@@ -71,7 +71,7 @@ export function HelpDrawer({ open, onClose }: HelpDrawerProps) {
       aria-label="Kontexthilfe"
     >
       <div
-        className="fixed inset-0 bg-slate-900/40"
+        className="fixed inset-0 bg-black/45 dark:bg-black/70"
         onClick={onClose}
       />
 

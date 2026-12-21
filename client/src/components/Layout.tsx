@@ -16,14 +16,17 @@ import {
   LogOut,
   Mail,
   Menu,
+  Moon,
   Receipt,
   Shield,
+  Sun,
   Users,
   Wrench,
   X,
 } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useTheme } from '../lib/theme';
 import { HelpDrawer } from './help/HelpDrawer';
 
 const PRIMARY_NAV = [
@@ -47,6 +50,17 @@ export function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpDrawerOpen, setHelpDrawerOpen] = useState(false);
   const queryClient = useQueryClient();
+  const { preference, systemTheme, resolvedTheme, toggleQuickTheme } = useTheme();
+
+  const quickThemeAriaLabel =
+    resolvedTheme === 'dark' ? 'Zum hellen Design wechseln' : 'Zum dunklen Design wechseln';
+  const quickThemeStatusText =
+    preference === 'system'
+      ? `System – ${systemTheme === 'dark' ? 'dunkel' : 'hell'}`
+      : preference === 'dark'
+        ? 'Dunkel'
+        : 'Hell';
+  const quickThemeTitle = `Farbschema wechseln (aktuell: ${quickThemeStatusText})`;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -183,18 +197,36 @@ export function Layout() {
 
       <div className="border-t border-slate-200 px-5 py-3">
         <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-          <span>Phase 6 · Steuer, Reporting & Backup</span>
-          {authStatus?.enabled && authStatus?.authenticated && (
+          <span className="truncate">Phase 6 · Steuer, Reporting & Backup</span>
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => logoutMutation.mutate()}
-              title="Abmelden"
-              className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              onClick={toggleQuickTheme}
+              aria-label={quickThemeAriaLabel}
+              title={quickThemeTitle}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Abmelden</span>
+              <span className="inline-flex items-center gap-1 dark:hidden">
+                <Moon className="h-3.5 w-3.5" />
+                <span>Dunkel</span>
+              </span>
+              <span className="hidden items-center gap-1 dark:inline-flex">
+                <Sun className="h-3.5 w-3.5" />
+                <span>Hell</span>
+              </span>
             </button>
-          )}
+            {authStatus?.enabled && authStatus?.authenticated && (
+              <button
+                type="button"
+                onClick={() => logoutMutation.mutate()}
+                title="Abmelden"
+                className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Abmelden</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -211,7 +243,7 @@ export function Layout() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/45 dark:bg-black/70"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="relative z-10 w-64 bg-white shadow-xl">
@@ -240,6 +272,16 @@ export function Layout() {
             </span>
           </div>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleQuickTheme}
+              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+              aria-label={quickThemeAriaLabel}
+              title={quickThemeTitle}
+            >
+              <Moon className="h-5 w-5 dark:hidden" />
+              <Sun className="hidden h-5 w-5 dark:block" />
+            </button>
             <button
               type="button"
               onClick={() => setHelpDrawerOpen(true)}

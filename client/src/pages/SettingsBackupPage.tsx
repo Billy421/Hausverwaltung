@@ -1,22 +1,54 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Check,
   Database,
   Download,
   HardDriveDownload,
   KeyRound,
   Lock,
   LogOut,
+  Monitor,
+  Moon,
   ShieldCheck,
   ShieldOff,
+  Sun,
 } from 'lucide-react';
 import { formatDateTimeDe, formatFileSize } from '@hausverwaltung/shared';
 import { useToast } from '../components/ui/ToastProvider';
 import { api, ApiError } from '../lib/api';
+import { useTheme, type ThemePreference } from '../lib/theme';
 
 export function SettingsBackupPage() {
   const queryClient = useQueryClient();
   const { showSuccess, showError } = useToast();
+  const { preference, systemTheme, setPreference } = useTheme();
+
+  const themeOptions: Array<{
+    value: ThemePreference;
+    label: string;
+    description: string;
+    icon: typeof Monitor;
+  }> = [
+    {
+      value: 'system',
+      label: 'System',
+      description: `Automatisch (aktuell ${systemTheme === 'dark' ? 'dunkel' : 'hell'})`,
+      icon: Monitor,
+    },
+    {
+      value: 'light',
+      label: 'Hell',
+      description: 'Immer helles Design',
+      icon: Sun,
+    },
+    {
+      value: 'dark',
+      label: 'Dunkel',
+      description: 'Immer dunkles Design',
+      icon: Moon,
+    },
+  ];
 
   const [downloadingBackup, setDownloadingBackup] = useState(false);
 
@@ -126,11 +158,83 @@ export function SettingsBackupPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Backup & Sicherheit</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Vollständige Datensicherung (Datenbank + Belegarchiv) und optionaler lokaler Passwortschutz
+          Darstellung, vollständige Datensicherung (Datenbank + Belegarchiv) und optionaler lokaler Passwortschutz
         </p>
       </div>
 
-      {/* Section 1: ZIP-Backup */}
+      {/* Section 1: Darstellung */}
+      <div className="rounded-xl border border-slate-200 bg-white p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+            <Monitor className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">Darstellung</h2>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Wählen Sie das Farbschema der Oberfläche. Standardmäßig folgt die Anwendung automatisch Ihrer Systemeinstellung.
+            </p>
+          </div>
+        </div>
+
+        <fieldset className="mt-5">
+          <legend className="sr-only">Farbschema wählen</legend>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {themeOptions.map((opt) => {
+              const Icon = opt.icon;
+              const selected = preference === opt.value;
+              return (
+                <label
+                  key={opt.value}
+                  className={`relative flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/20 ${
+                    selected
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="theme-preference"
+                    value={opt.value}
+                    checked={selected}
+                    onChange={() => setPreference(opt.value)}
+                    className="sr-only"
+                  />
+                  <div
+                    className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border ${
+                      selected
+                        ? 'border-emerald-300 bg-emerald-100 text-emerald-800'
+                        : 'border-slate-200 bg-white text-slate-600'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-sm font-semibold ${
+                          selected ? 'text-emerald-900' : 'text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                      {selected && <Check className="h-4 w-4 shrink-0 text-emerald-700" />}
+                    </div>
+                    <p
+                      className={`mt-0.5 text-xs ${
+                        selected ? 'text-emerald-800/80' : 'text-slate-500'
+                      }`}
+                    >
+                      {opt.description}
+                    </p>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      </div>
+
+      {/* Section 2: ZIP-Backup */}
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
@@ -197,7 +301,7 @@ export function SettingsBackupPage() {
         </div>
       </div>
 
-      {/* Section 2: Optionaler Passwortschutz */}
+      {/* Section 3: Optionaler Passwortschutz */}
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
@@ -363,11 +467,11 @@ export function SettingsBackupPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
                 />
               </div>
-              <button
-                type="submit"
-                disabled={changeMutation.isPending}
-                className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-              >
+                <button
+                  type="submit"
+                  disabled={changeMutation.isPending}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-sm font-medium text-white hover:bg-[#1e293b] disabled:opacity-50 dark:bg-[#3f3f46] dark:hover:bg-[#52525b]"
+                >
                 <KeyRound className="h-4 w-4" />
                 {changeMutation.isPending ? 'Speichert…' : 'Passwort ändern'}
               </button>

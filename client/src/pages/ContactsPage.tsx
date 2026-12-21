@@ -420,7 +420,7 @@ export function ContactsPage() {
             <span>Alle</span>
             <span
               className={`rounded-full px-1.5 py-0.2 text-[11px] ${
-                categoryFilter === '' ? 'bg-emerald-800 text-emerald-50' : 'bg-slate-200 text-slate-700'
+                categoryFilter === '' ? 'bg-emerald-800 text-white' : 'bg-slate-200 text-slate-700'
               }`}
             >
               {categoryCounts.all ?? 0}
@@ -444,7 +444,7 @@ export function ContactsPage() {
                 <span>{CONTACT_CATEGORY_LABELS[cat]}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[11px] ${
-                    active ? 'bg-emerald-800 text-emerald-50' : 'bg-slate-200 text-slate-700'
+                    active ? 'bg-emerald-800 text-white' : 'bg-slate-200 text-slate-700'
                   }`}
                 >
                   {count}

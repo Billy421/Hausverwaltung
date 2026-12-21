@@ -1,11 +1,220 @@
 @import "tailwindcss";
 
+@custom-variant dark {
+  &:where(
+    :root:has(> head > meta[name="color-scheme"][content="dark"]),
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) *
+  ) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(
+      :root:has(> head > meta[name="color-scheme"][content="light dark"]),
+      :root:has(> head > meta[name="color-scheme"][content="light dark"]) *
+    ) {
+      @slot;
+    }
+  }
+}
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  accent-color: light-dark(#047857, #34d399);
+
+  --scrollbar-track: light-dark(#f1f5f9, #141416);
+  --scrollbar-thumb: light-dark(#64748b, #71717a);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+
+  --surface-card: light-dark(#ffffff, #18181b);
+
+  --color-stone-50: light-dark(oklch(98.5% 0.001 106.423), #0f0f10);
+  --color-slate-50: light-dark(oklch(98.4% 0.003 247.858), #202024);
+  --color-slate-100: light-dark(oklch(96.8% 0.007 247.896), #27272a);
+  --color-slate-200: light-dark(oklch(92.9% 0.013 255.508), #2f2f35);
+  --color-slate-300: light-dark(oklch(86.9% 0.022 252.894), #62626b);
+  --color-slate-400: light-dark(oklch(70.4% 0.04 256.788), #a1a1aa);
+  --color-slate-500: light-dark(oklch(55.4% 0.046 257.417), #b0b0b8);
+  --color-slate-600: light-dark(oklch(44.6% 0.043 257.281), #d4d4d8);
+  --color-slate-700: light-dark(oklch(37.2% 0.044 257.287), #e4e4e7);
+  --color-slate-800: light-dark(oklch(27.9% 0.041 260.031), #f4f4f5);
+  --color-slate-900: light-dark(oklch(20.8% 0.042 265.755), #fafafa);
+
+  --color-emerald-50: light-dark(oklch(97.9% 0.021 166.113), #0a291f);
+  --color-emerald-100: light-dark(oklch(95% 0.052 163.051), #0f3b2d);
+  --color-emerald-200: light-dark(oklch(90.5% 0.093 164.15), #144d3b);
+  --color-emerald-300: light-dark(oklch(84.5% 0.143 164.978), #1c6b52);
+  --color-emerald-400: light-dark(oklch(76.5% 0.177 163.223), #268a6b);
+
+  --color-amber-50: light-dark(oklch(98.7% 0.022 95.277), #2e1f08);
+  --color-amber-100: light-dark(oklch(96.2% 0.059 95.617), #422c0c);
+  --color-amber-200: light-dark(oklch(92.4% 0.12 95.746), #5c3e12);
+  --color-amber-300: light-dark(oklch(87.9% 0.169 91.605), #7a541a);
+
+  --color-rose-50: light-dark(oklch(96.9% 0.015 12.422), #301018);
+  --color-rose-200: light-dark(oklch(89.2% 0.058 10.001), #632232);
+  --color-rose-300: light-dark(oklch(81% 0.117 11.638), #853045);
+
+  --color-red-50: light-dark(oklch(97.1% 0.013 17.38), #301212);
+  --color-red-200: light-dark(oklch(88.5% 0.062 18.334), #642323);
+
+  --color-sky-50: light-dark(oklch(97.7% 0.013 236.62), #0c2338);
+  --color-sky-100: light-dark(oklch(95.1% 0.026 236.824), #12314d);
+  --color-sky-200: light-dark(oklch(90.1% 0.058 230.902), #1b466b);
+  --color-sky-300: light-dark(oklch(82.8% 0.111 230.318), #266090);
+
+  --color-indigo-50: light-dark(oklch(96.2% 0.018 272.314), #1a1d42);
+  --color-indigo-200: light-dark(oklch(87% 0.065 274.039), #313775);
+
+  --color-violet-50: light-dark(oklch(96.9% 0.016 293.756), #23163b);
+  --color-violet-200: light-dark(oklch(89.4% 0.057 293.283), #412a6b);
+
+  --color-cyan-50: light-dark(oklch(98.4% 0.019 200.873), #082933);
+  --color-cyan-200: light-dark(oklch(91.7% 0.08 205.041), #134d5e);
+
+  --color-orange-50: light-dark(oklch(98% 0.016 73.684), #331c0b);
+  --color-orange-200: light-dark(oklch(90.1% 0.076 70.697), #663818);
+}
+
 @layer base {
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
+  ::selection {
+    background-color: light-dark(#d1fae5, #065f46);
+    color: light-dark(#064e3b, #ecfdf5);
+  }
+
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  .bg-white:not([class*="dark:bg-"]) {
+    background-color: var(--surface-card);
+  }
+
+  .bg-white\/70:not([class*="dark:bg-"]) {
+    background-color: color-mix(in oklab, var(--surface-card) 70%, transparent);
+  }
+
+  .bg-white\/80:not([class*="dark:bg-"]) {
+    background-color: color-mix(in oklab, var(--surface-card) 80%, transparent);
+  }
+
+  .hover\:bg-white:not([class*="dark:hover:bg-"]):hover {
+    background-color: var(--surface-card);
+  }
+
+  .text-emerald-600,
+  .text-emerald-700,
+  .hover\:text-emerald-700:hover,
+  .group:hover .group-hover\:text-emerald-700 {
+    color: light-dark(var(--color-emerald-700), #34d399);
+  }
+
+  .text-emerald-800,
+  .hover\:text-emerald-800:hover {
+    color: light-dark(var(--color-emerald-800), #6ee7b7);
+  }
+
+  .text-emerald-800\/80 {
+    color: color-mix(in oklab, light-dark(var(--color-emerald-800), #6ee7b7) 80%, transparent);
+  }
+
+  .text-emerald-900,
+  .text-emerald-950 {
+    color: light-dark(var(--color-emerald-900), #a7f3d0);
+  }
+
+  .text-emerald-900\/80 {
+    color: color-mix(in oklab, light-dark(var(--color-emerald-900), #a7f3d0) 80%, transparent);
+  }
+
+  .text-emerald-900\/90 {
+    color: color-mix(in oklab, light-dark(var(--color-emerald-900), #a7f3d0) 90%, transparent);
+  }
+
+  .text-amber-600,
+  .text-amber-700 {
+    color: light-dark(var(--color-amber-700), #fbbf24);
+  }
+
+  .text-amber-800,
+  .text-amber-900,
+  .text-amber-950 {
+    color: light-dark(var(--color-amber-800), #fde68a);
+  }
+
+  .text-rose-600,
+  .hover\:text-rose-600:hover {
+    color: light-dark(var(--color-rose-600), #fb7185);
+  }
+
+  .text-rose-700,
+  .hover\:text-rose-700:hover,
+  .text-red-700 {
+    color: light-dark(var(--color-rose-700), #fda4af);
+  }
+
+  .text-rose-800,
+  .text-rose-900,
+  .text-rose-950 {
+    color: light-dark(var(--color-rose-800), #fecdd3);
+  }
+
+  .text-rose-900\/90 {
+    color: color-mix(in oklab, light-dark(var(--color-rose-900), #fecdd3) 90%, transparent);
+  }
+
+  .text-sky-600,
+  .text-sky-700 {
+    color: light-dark(var(--color-sky-700), #38bdf8);
+  }
+
+  .text-sky-800,
+  .text-sky-900 {
+    color: light-dark(var(--color-sky-800), #bae6fd);
+  }
+
+  .text-indigo-700 {
+    color: light-dark(var(--color-indigo-700), #a5b4fc);
+  }
+
+  .text-violet-700 {
+    color: light-dark(var(--color-violet-700), #c4b5fd);
+  }
+
+  .text-cyan-800 {
+    color: light-dark(var(--color-cyan-800), #67e8f9);
+  }
+
+  .text-orange-800 {
+    color: light-dark(var(--color-orange-800), #fdba74);
+  }
+
+  .border-emerald-700 {
+    border-color: light-dark(var(--color-emerald-700), #10b981);
+  }
+
+  .focus\:border-emerald-600:focus {
+    border-color: light-dark(var(--color-emerald-600), #34d399);
+  }
+
+  .focus\:ring-emerald-600:focus {
+    --tw-ring-color: light-dark(var(--color-emerald-600), #34d399);
+  }
+
+  .focus\:ring-emerald-600\/20:focus {
+    --tw-ring-color: color-mix(in oklab, light-dark(var(--color-emerald-600), #34d399) 25%, transparent);
   }
 }
