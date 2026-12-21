@@ -93,6 +93,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'vacuum',
       'passwort',
       'passwortschutz',
+      'passwortmanager',
       'sicherheit',
       'anmelden',
       'abmelden',
@@ -100,7 +101,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'einstellungen',
       'manifest',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-21',
     sections: [
       {
         id: 'zip-backup',
@@ -130,7 +131,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
         bullets: [
           {
             label: 'Aktivieren & Ändern',
-            text: 'Legen Sie ein sicheres Passwort fest oder ändern Sie es jederzeit unter Angabe des aktuellen Passworts.',
+            text: 'Legen Sie ein sicheres Passwort fest oder ändern Sie es jederzeit unter Angabe des aktuellen Passworts. Die Passwortfelder unterstützen Browser-Passwortmanager (Autofill).',
           },
           {
             label: 'Abmelden',

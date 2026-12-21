@@ -242,11 +242,17 @@ export function SettingsBackupPage() {
             }}
           >
             <div>
-              <label className="block text-sm font-medium text-slate-700">
+              <label
+                htmlFor="hv-setup-password"
+                className="block text-sm font-medium text-slate-700"
+              >
                 Neues Zugangspasswort (min. 6 Zeichen)
               </label>
               <input
+                id="hv-setup-password"
+                name="new-password"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={6}
                 value={setupPw}
@@ -255,11 +261,17 @@ export function SettingsBackupPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700">
+              <label
+                htmlFor="hv-setup-password-confirm"
+                className="block text-sm font-medium text-slate-700"
+              >
                 Passwort wiederholen
               </label>
               <input
+                id="hv-setup-password-confirm"
+                name="confirm-password"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={6}
                 value={setupPwConfirm}
@@ -296,11 +308,17 @@ export function SettingsBackupPage() {
             >
               <h3 className="text-sm font-semibold text-slate-900">Passwort ändern</h3>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="hv-change-current-password"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Aktuelles Passwort
                 </label>
                 <input
+                  id="hv-change-current-password"
+                  name="current-password"
                   type="password"
+                  autoComplete="current-password"
                   required
                   value={currentPwForChange}
                   onChange={(e) => setCurrentPwForChange(e.target.value)}
@@ -308,11 +326,17 @@ export function SettingsBackupPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="hv-change-new-password"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Neues Passwort (min. 6 Zeichen)
                 </label>
                 <input
+                  id="hv-change-new-password"
+                  name="new-password"
                   type="password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   value={newPw}
@@ -321,11 +345,17 @@ export function SettingsBackupPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="hv-change-new-password-confirm"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Neues Passwort wiederholen
                 </label>
                 <input
+                  id="hv-change-new-password-confirm"
+                  name="confirm-new-password"
                   type="password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   value={newPwConfirm}
@@ -359,11 +389,17 @@ export function SettingsBackupPage() {
                   Nach dem Deaktivieren ist die Anwendung wieder ohne Anmeldung erreichbar.
                 </p>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">
+                  <label
+                    htmlFor="hv-disable-current-password"
+                    className="block text-xs font-medium text-slate-700"
+                  >
                     Aktuelles Passwort bestätigen
                   </label>
                   <input
+                    id="hv-disable-current-password"
+                    name="current-password"
                     type="password"
+                    autoComplete="current-password"
                     required
                     value={currentPwForDisable}
                     onChange={(e) => setCurrentPwForDisable(e.target.value)}

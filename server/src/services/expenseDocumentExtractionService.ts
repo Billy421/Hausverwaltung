@@ -611,7 +611,7 @@ function parseGermanInvoiceText(rawText: string, fileName: string): ParsedInvoic
           dates = extractDatesFromText(lines[i + 1]);
         }
         if (dates.length > 0) {
-          const sorted = [...dates].sort();
+          const sorted = dates.toSorted();
           servicePeriodStart = sorted[0];
           servicePeriodEnd = sorted[sorted.length - 1];
           break;

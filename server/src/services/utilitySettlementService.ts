@@ -260,7 +260,7 @@ export function distributeCents(totalCents: number, weights: number[]): number[]
   });
 
   let remaining = absTotal - shares.reduce((sum, s) => sum + s.floored, 0);
-  const sortedForRemainder = [...shares].sort((a, b) => {
+  const sortedForRemainder = shares.toSorted((a, b) => {
     if (b.remainder !== a.remainder) return b.remainder - a.remainder;
     if (b.weight !== a.weight) return b.weight - a.weight;
     return a.idx - b.idx;

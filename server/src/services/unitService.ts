@@ -129,7 +129,7 @@ export function pickEffectiveRentSchedule(
   asOfDate: string = todayIsoDate()
 ): LeaseCurrentRent | null {
   if (schedules.length === 0) return null;
-  const sorted = [...schedules].sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+  const sorted = schedules.toSorted((a, b) => a.validFrom.localeCompare(b.validFrom));
   let chosen = sorted[0];
   for (const s of sorted) {
     if (s.validFrom <= asOfDate) {

@@ -122,7 +122,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
               </label>
               <input
                 id="hv-login-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 autoFocus
                 required
                 value={password}
