@@ -74,4 +74,101 @@ describe('client api helper', () => {
       window.removeEventListener('hv:unauthorized', listener);
     }
   });
+
+  it('downloads unencrypted and encrypted backups via POST and handles 401', async () => {
+    const fetchPlain = mockFetch(200, 'PK-plain', {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="backup-plain.zip"',
+      'X-Backup-Encrypted': 'false',
+    });
+    const plain = await api.downloadBackup();
+    expect(plain.filename).toBe('backup-plain.zip');
+    expect(plain.encrypted).toBe(false);
+    expect(plain.blob.size).toBeGreaterThan(0);
+    expect(fetchPlain).toHaveBeenCalledWith(
+      '/api/backup/download',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({}),
+      })
+    );
+
+    const fetchEnc = mockFetch(200, 'PK-enc', {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="backup-aes256.zip"',
+      'X-Backup-Encrypted': 'true',
+    });
+    const enc = await api.downloadBackup('MeinStarkesPasswort1');
+    expect(enc.filename).toBe('backup-aes256.zip');
+    expect(enc.encrypted).toBe(true);
+    expect(fetchEnc).toHaveBeenCalledWith(
+      '/api/backup/download',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ password: 'MeinStarkesPasswort1' }),
+      })
+    );
+
+    const listener = vi.fn();
+    window.addEventListener('hv:unauthorized', listener);
+    try {
+      mockFetch(401, JSON.stringify({ error: 'Anmeldung erforderlich.' }));
+      await expect(api.downloadBackup()).rejects.toMatchObject({ status: 401 });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('hv:unauthorized', listener);
+    }
+  });
+
+  it('inspects and restores backups with UTF-8 password header and handles 400 vs 401', async () => {
+    const file = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], 'backup.zip', {
+      type: 'application/zip',
+    });
+
+    const inspectFetch = mockFetch(
+      200,
+      JSON.stringify({ encrypted: true, decrypted: false, encryptionMethod: 'WinZip AES-256 (AE-2)' })
+    );
+    await api.inspectBackup(file, 'Bäckerei€123');
+    const [, init] = inspectFetch.mock.calls[0] as [string, RequestInit];
+    const headers = init.headers as Record<string, string>;
+    expect(headers['Content-Type']).toBe('application/octet-stream');
+    expect(headers['X-Backup-Password-B64']).toBeTruthy();
+
+    // Wrong ZIP password returns 400 and must NOT trigger hv:unauthorized
+    const listener = vi.fn();
+    window.addEventListener('hv:unauthorized', listener);
+    try {
+      mockFetch(400, JSON.stringify({ error: 'Falsches Backup-Passwort.' }));
+      await expect(api.restoreBackup(file, 'wrong')).rejects.toMatchObject({
+        status: 400,
+        message: 'Falsches Backup-Passwort.',
+      });
+      expect(listener).not.toHaveBeenCalled();
+
+      mockFetch(401, JSON.stringify({ error: 'Anmeldung erforderlich.' }));
+      await expect(api.restoreBackup(file)).rejects.toMatchObject({ status: 401 });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('hv:unauthorized', listener);
+    }
+  });
+
+  it('manages safety backups via API helpers', async () => {
+    mockFetch(200, JSON.stringify([{ filename: 'safety.zip', sizeBytes: 123, createdAt: '2026-12-22T10:00:00.000Z' }]));
+    await expect(api.listSafetyBackups()).resolves.toHaveLength(1);
+
+    mockFetch(200, 'PK-safety', { 'Content-Type': 'application/zip' });
+    const dl = await api.downloadSafetyBackup('safety.zip');
+    expect(dl.filename).toBe('safety.zip');
+    expect(dl.blob.size).toBeGreaterThan(0);
+
+    mockFetch(200, JSON.stringify({ propertyName: 'Musterhaus', requiresRelogin: false }));
+    await expect(api.restoreSafetyBackup('safety.zip')).resolves.toMatchObject({
+      propertyName: 'Musterhaus',
+    });
+
+    mockFetch(204, '');
+    await expect(api.deleteSafetyBackup('safety.zip')).resolves.toBeUndefined();
+  });
 });

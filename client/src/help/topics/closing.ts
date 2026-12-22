@@ -80,7 +80,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
     title: 'Backup & Sicherheit',
     shortTitle: 'Backup & Sicherheit',
     summary:
-      'Wählen Sie das Farbschema (Hell-/Dunkelmodus), erstellen Sie vollständige Ein-Klick-ZIP-Backups von Datenbank und Belegarchiv und richten Sie bei Bedarf einen lokalen Passwortschutz ein.',
+      'Wählen Sie das Farbschema (Hell-/Dunkelmodus), erstellen oder stellen Sie vollständige ZIP-Backups (inkl. automatischem Sicherheitsbackup vor jeder Wiederherstellung) wieder her und richten Sie bei Bedarf einen lokalen Passwortschutz ein.',
     primaryRoute: '/einstellungen',
     routePatterns: ['/einstellungen'],
     coveredFiles: ['pages/SettingsBackupPage.tsx', 'components/AuthGate.tsx'],
@@ -94,8 +94,17 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'backup',
       'sicherung',
       'zip',
+      'verschlüsselung',
+      'aes-256',
+      'dsgvo',
+      'datenschutz',
+      '7-zip',
       'wiederherstellung',
       'restore',
+      'sicherheitsbackup',
+      'pre-restore',
+      'einspielen',
+      'zurücksetzen',
       'vacuum',
       'passwort',
       'passwortschutz',
@@ -107,7 +116,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'einstellungen',
       'manifest',
     ],
-    lastUpdated: '2026-12-21',
+    lastUpdated: '2026-12-22',
     sections: [
       {
         id: 'darstellung',
@@ -130,20 +139,42 @@ export const CLOSING_TOPICS: HelpTopic[] = [
         id: 'zip-backup',
         heading: 'Ein-Klick-ZIP-Backup',
         paragraphs: [
-          'Ein Klick auf „Backup herunterladen“ erzeugt ein vollständiges ZIP-Archiv mit einem konsistenten SQLite-Snapshot (VACUUM INTO), allen hochgeladenen Dateien aus data/documents/ sowie einer manifest.json-Prüfdatei.',
+          'Ein Klick auf „ZIP-Backup herunterladen“ erzeugt ein vollständiges ZIP-Archiv mit einem konsistenten SQLite-Snapshot (VACUUM INTO), allen hochgeladenen Dateien aus data/documents/ sowie einer manifest.json-Prüfdatei.',
+          'Optional können Sie das ZIP-Archiv direkt mit einem Passwort (mindestens 8 Zeichen) nach dem Standard WinZip AES-256 (AE-2) verschlüsseln. Ein verlorenes Passwort kann nicht wiederhergestellt werden.',
           'Sensible Zugangsdaten (das aktive Session-Secret sowie gespeicherte Google-OAuth-Secrets und Tokens) werden aus Sicherheitsgründen nicht im ZIP-Backup gespeichert. Nach einer Wiederherstellung melden Sie sich ggf. erneut mit Ihrem Passwort an und verbinden Google Kontakte neu.',
         ],
+        warning:
+          'Das Backup enthält personenbezogene Daten (Namen, Kontakte, IBANs, Kontoauszüge, Verträge und Belege). Aktivieren Sie bei der Speicherung auf USB-Stick, NAS oder in einer Cloud (z. B. OneDrive, Google Drive, Dropbox) unbedingt die AES-256-Verschlüsselung.',
         tip: 'Sichern Sie das ZIP-Backup regelmäßig an einem zweiten Ort (z. B. USB-Stick, NAS oder externer Festplatte) – besonders nach Monatsabschlüssen, Nebenkostenabrechnungen und vor Updates.',
       },
       {
         id: 'wiederherstellung',
-        heading: 'Daten wiederherstellen',
-        steps: [
-          'Laufende Hausverwaltung beenden.',
-          'Den aktuellen Ordner data/ vorsichtshalber umbenennen oder kopieren.',
-          'Die Datenbankdatei und den Ordner documents/ aus dem ZIP-Backup zurück in data/ entpacken.',
-          'Hausverwaltung erneut starten – alle Daten und Belege stehen sofort wieder bereit.',
+        heading: 'Backup wiederherstellen & Sicherheitsbackups',
+        paragraphs: [
+          'Im Abschnitt „Backup wiederherstellen“ können Sie ein unverschlüsseltes oder mit WinZip AES-256 verschlüsseltes Hausverwaltungs-ZIP direkt im laufenden Betrieb einspielen.',
+          'Bevor die aktuelle Datenbank und das Belegarchiv ersetzt werden, erstellt die Anwendung automatisch ein vollständiges Sicherheitsbackup des bisherigen Stands unter data/pre-restore-backups/. Schlägt dieses Sicherheitsbackup fehl, wird die Wiederherstellung abgebrochen.',
         ],
+        steps: [
+          'Unter „Backup wiederherstellen“ die gewünschte .zip-Backup-Datei auswählen und auf „Backup prüfen“ klicken.',
+          'Ist das Archiv verschlüsselt, das Backup-Passwort eingeben und auf „Entschlüsseln & prüfen“ klicken.',
+          'Die angezeigte Vorschau (Objektname, Erstellungsdatum, Anzahl Einheiten, Mieter, Verträge, Ausgaben, Belege und etwaige Warnungen) kontrollieren.',
+          'Auf „Wiederherstellung starten…“ klicken und im Bestätigungsdialog „Jetzt sichern & wiederherstellen“ bestätigen.',
+        ],
+        bullets: [
+          {
+            label: 'Automatische Sicherheitsbackups',
+            text: 'Alle vor einer Wiederherstellung angelegten Sicherungen erscheinen darunter mit Zeitstempel und Dateigröße. Sie können sie dort herunterladen, erneut wiederherstellen (wobei wiederum zuerst ein neues Sicherheitsbackup entsteht) oder dauerhaft löschen.',
+          },
+          {
+            label: 'Passwortschutz im Backup',
+            text: 'War im wiederhergestellten Backup ein Passwortschutz aktiviert, müssen Sie sich nach Abschluss mit dem Passwort aus diesem Backup neu anmelden.',
+          },
+          {
+            label: 'Manuelle Notfall-Wiederherstellung',
+            text: 'Falls der Server nicht mehr startet, kann das ZIP-Archiv auch offline entpackt werden (bei AES-256 unter Windows z. B. mit 7-Zip). Kopieren Sie hausverwaltung.db nach data/hausverwaltung.db und den Ordner documents/ nach data/documents/.',
+          },
+        ],
+        tip: 'Löschen Sie alte Sicherheitsbackups erst, wenn Sie geprüft haben, dass der wiederhergestellte Stand vollständig und korrekt ist.',
       },
       {
         id: 'passwortschutz',

@@ -21,6 +21,22 @@ export function resolveDefaultDocumentsDir(): string {
   return path.resolve(resolveDefaultBaseDir(), 'data', 'documents');
 }
 
+export function resolveDefaultSafetyBackupsDir(
+  dbPath?: string,
+  documentsDir?: string
+): string {
+  if (process.env.SAFETY_BACKUPS_DIR && process.env.SAFETY_BACKUPS_DIR.trim() !== '') {
+    return process.env.SAFETY_BACKUPS_DIR.trim();
+  }
+  if (dbPath && dbPath !== ':memory:') {
+    return path.join(path.dirname(dbPath), 'pre-restore-backups');
+  }
+  if (documentsDir) {
+    return path.join(documentsDir, '.pre-restore-backups');
+  }
+  return path.resolve(resolveDefaultBaseDir(), 'data', 'pre-restore-backups');
+}
+
 export function openDatabase(dbPath: string = resolveDefaultDbPath()): DatabaseSync {
   if (dbPath !== ':memory:') {
     const dir = path.dirname(dbPath);

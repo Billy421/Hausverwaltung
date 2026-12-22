@@ -5,6 +5,25 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getSeaAssetKeys, getSeaAssetText, isSeaRuntime } from '../sea.js';
 import { toPlainRows, withTransaction } from './connection.js';
 
+export function listAvailableMigrations(): string[] {
+  if (isSeaRuntime()) {
+    return getSeaAssetKeys()
+      .filter((key) => key.startsWith('migrations/') && key.endsWith('.sql'))
+      .map((key) => key.slice('migrations/'.length))
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
+  if (!fs.existsSync(migrationsDir)) {
+    throw new Error(`Migrationsverzeichnis nicht gefunden: ${migrationsDir}`);
+  }
+
+  return fs
+    .readdirSync(migrationsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+}
+
 export function runMigrations(db: DatabaseSync): string[] {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -19,16 +38,12 @@ export function runMigrations(db: DatabaseSync): string[] {
   const applied = new Set(appliedRows.map((r) => r.filename));
 
   const newlyApplied: string[] = [];
+  const available = listAvailableMigrations();
 
   if (isSeaRuntime()) {
-    const keys = getSeaAssetKeys()
-      .filter((key) => key.startsWith('migrations/') && key.endsWith('.sql'))
-      .sort((a, b) => a.slice('migrations/'.length).localeCompare(b.slice('migrations/'.length)));
-
-    for (const key of keys) {
-      const filename = key.slice('migrations/'.length);
+    for (const filename of available) {
       if (applied.has(filename)) continue;
-      const sql = getSeaAssetText(key);
+      const sql = getSeaAssetText(`migrations/${filename}`);
       withTransaction(db, () => {
         db.exec(sql);
         db.prepare(
@@ -42,16 +57,7 @@ export function runMigrations(db: DatabaseSync): string[] {
   }
 
   const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
-  if (!fs.existsSync(migrationsDir)) {
-    throw new Error(`Migrationsverzeichnis nicht gefunden: ${migrationsDir}`);
-  }
-
-  const files = fs
-    .readdirSync(migrationsDir)
-    .filter((f) => f.endsWith('.sql'))
-    .sort();
-
-  for (const filename of files) {
+  for (const filename of available) {
     if (applied.has(filename)) continue;
     const sql = fs.readFileSync(path.join(migrationsDir, filename), 'utf-8');
     withTransaction(db, () => {

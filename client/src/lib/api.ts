@@ -3,6 +3,8 @@ import type {
   AllocateBankTransactionInput,
   AnlageVReport,
   AuthStatus,
+  BackupInspectResult,
+  BackupRestoreResult,
   BackupStatus,
   BankTransactionDetail,
   BankTransactionStatus,
@@ -69,6 +71,7 @@ import type {
   RentChargeDetail,
   RentSchedule,
   RunGoogleSyncInput,
+  SafetyBackupItem,
   TaxYearSettings,
   TenantWithLeases,
   Unit,
@@ -153,6 +156,56 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     if (res.status === 401 && !isPasswordCheckEndpoint && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('hv:unauthorized'));
+    }
+    const errObj = data as { error?: unknown } | null;
+    const message =
+      (errObj && typeof errObj.error === 'string' && errObj.error) ||
+      `Anfrage fehlgeschlagen (${res.status})`;
+    throw new ApiError(res.status, message);
+  }
+
+  return data as T;
+}
+
+function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+async function sendBackupZip<T>(url: string, file: File, password?: string): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/octet-stream',
+  };
+  if (password && password.length > 0) {
+    headers['X-Backup-Password-B64'] = encodeUtf8Base64(password);
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: file,
+  });
+
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      if (res.ok) {
+        throw new ApiError(res.status, 'Ungültige Serverantwort (kein gültiges JSON).');
+      }
+      data = null;
+    }
+  }
+
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== 'undefined') {
       window.dispatchEvent(new Event('hv:unauthorized'));
     }
     const errObj = data as { error?: unknown } | null;
@@ -825,9 +878,82 @@ export const api = {
     `/api/tax/anlage-v/${year}/pdf${download ? '?download=1' : ''}`,
   getAnlageVCsvUrl: (year: number) => `/api/tax/anlage-v/${year}/csv`,
 
-  // Phase 6: ZIP-Backup
+  // Phase 6: ZIP-Backup & Wiederherstellung
   getBackupStatus: () => request<BackupStatus>('/api/backup/status'),
   getBackupDownloadUrl: () => '/api/backup/download',
+  downloadBackup: async (
+    password?: string
+  ): Promise<{ blob: Blob; filename: string; encrypted: boolean }> => {
+    const res = await fetch('/api/backup/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(password ? { password } : {}),
+    });
+
+    if (!res.ok) {
+      if (res.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hv:unauthorized'));
+      }
+      const text = await res.text();
+      let message = `Backup-Download fehlgeschlagen (${res.status})`;
+      if (text) {
+        try {
+          const errObj = JSON.parse(text) as { error?: unknown } | null;
+          if (errObj && typeof errObj.error === 'string' && errObj.error) {
+            message = errObj.error;
+          }
+        } catch {
+          // Non-JSON error response; keep fallback message
+        }
+      }
+      throw new ApiError(res.status, message);
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') ?? '';
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match?.[1] ?? 'hausverwaltung-backup.zip';
+    const encrypted = res.headers.get('X-Backup-Encrypted') === 'true';
+
+    return { blob, filename, encrypted };
+  },
+  inspectBackup: (file: File, password?: string) =>
+    sendBackupZip<BackupInspectResult>('/api/backup/restore/inspect', file, password),
+  restoreBackup: (file: File, password?: string) =>
+    sendBackupZip<BackupRestoreResult>('/api/backup/restore', file, password),
+  listSafetyBackups: () => request<SafetyBackupItem[]>('/api/backup/safety-backups'),
+  downloadSafetyBackup: async (filename: string): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch(`/api/backup/safety-backups/${encodeURIComponent(filename)}`);
+    if (!res.ok) {
+      if (res.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hv:unauthorized'));
+      }
+      const text = await res.text();
+      let message = `Sicherheitsbackup konnte nicht heruntergeladen werden (${res.status})`;
+      if (text) {
+        try {
+          const errObj = JSON.parse(text) as { error?: unknown } | null;
+          if (errObj && typeof errObj.error === 'string' && errObj.error) {
+            message = errObj.error;
+          }
+        } catch {
+          // Non-JSON error response; keep fallback message
+        }
+      }
+      throw new ApiError(res.status, message);
+    }
+    const blob = await res.blob();
+    return { blob, filename };
+  },
+  restoreSafetyBackup: (filename: string) =>
+    request<BackupRestoreResult>(
+      `/api/backup/safety-backups/${encodeURIComponent(filename)}/restore`,
+      { method: 'POST' }
+    ),
+  deleteSafetyBackup: (filename: string) =>
+    request<void>(`/api/backup/safety-backups/${encodeURIComponent(filename)}`, {
+      method: 'DELETE',
+    }),
 
   // Phase 6: Optionaler Passwortschutz
   getAuthStatus: () => request<AuthStatus>('/api/auth/status'),

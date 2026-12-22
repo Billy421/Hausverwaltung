@@ -1754,6 +1754,7 @@ export const letterTypeSchema = z.enum([
   'advance_adjustment',
   'appointment_notice',
   'warning',
+  'privacy_notice',
   'general',
 ]);
 export type LetterType = z.infer<typeof letterTypeSchema>;
@@ -1947,6 +1948,54 @@ export interface BackupStatus {
   documentsTotalBytes: number;
   lastBackupAt: string | null;
 }
+
+export interface SafetyBackupItem {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface BackupInspectResult {
+  encrypted: boolean;
+  decrypted: boolean;
+  encryptionMethod: string | null;
+  entryCount: number;
+  createdAt: string | null;
+  propertyName: string | null;
+  dbSizeBytes: number | null;
+  documentFilesCount: number | null;
+  documentRecordsCount: number | null;
+  unitsCount: number | null;
+  tenantsCount: number | null;
+  leasesCount: number | null;
+  expensesCount: number | null;
+  backupAuthEnabled: boolean | null;
+  pendingMigrations: string[];
+  warnings: string[];
+}
+
+export interface BackupRestoreResult {
+  restoredAt: string;
+  propertyName: string;
+  unitsCount: number;
+  tenantsCount: number;
+  leasesCount: number;
+  expensesCount: number;
+  documentFilesCount: number;
+  documentRecordsCount: number;
+  appliedMigrations: string[];
+  requiresRelogin: boolean;
+  safetyBackup: SafetyBackupItem;
+}
+
+export const backupDownloadSchema = z.object({
+  password: z
+    .string()
+    .min(8, 'Das Backup-Passwort muss mindestens 8 Zeichen lang sein.')
+    .max(200, 'Das Backup-Passwort darf maximal 200 Zeichen lang sein.')
+    .optional(),
+});
+export type BackupDownloadInput = z.infer<typeof backupDownloadSchema>;
 
 export interface AuthStatus {
   enabled: boolean;

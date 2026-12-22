@@ -5,7 +5,12 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
-import { openDatabase, resolveDefaultDbPath, resolveDefaultDocumentsDir } from './db/connection.js';
+import {
+  openDatabase,
+  resolveDefaultDbPath,
+  resolveDefaultDocumentsDir,
+  resolveDefaultSafetyBackupsDir,
+} from './db/connection.js';
 import { runMigrations } from './db/migrations.js';
 import { AppError } from './errors.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -105,6 +110,7 @@ function isAllowedCorsOrigin(origin: string): boolean {
 export interface BuildAppOptions {
   dbPath?: string;
   documentsDir?: string;
+  safetyBackupsDir?: string;
   serveStatic?: boolean;
   logger?: boolean;
   enableBackgroundTasks?: boolean;
@@ -115,6 +121,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const db = openDatabase(resolvedDbPath);
   runMigrations(db);
   const documentsDir = options.documentsDir ?? resolveDefaultDocumentsDir();
+  const safetyBackupsDir =
+    options.safetyBackupsDir ?? resolveDefaultSafetyBackupsDir(resolvedDbPath, documentsDir);
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -190,7 +198,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerDashboardRoutes(app, db);
   registerAuthRoutes(app, db);
   registerTaxRoutes(app, db, documentsDir);
-  registerBackupRoutes(app, db, resolvedDbPath, documentsDir);
+  registerBackupRoutes(app, db, resolvedDbPath, documentsDir, safetyBackupsDir);
 
   if (options.serveStatic) {
     if (isSeaRuntime()) {
