@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   authSetupSchema,
+  backupDownloadSchema,
   createExpenseSchema,
   createLeaseSchema,
   createMeterSchema,
+  letterTypeSchema,
   updateCalendarEventSchema,
   updateDocumentSchema,
   updateExpenseSchema,
@@ -127,5 +129,13 @@ describe('schema validation refinements', () => {
 
     expect(authSetupSchema.safeParse({ password: '12345' }).success).toBe(false);
     expect(authSetupSchema.safeParse({ password: '123456' }).success).toBe(true);
+
+    expect(letterTypeSchema.safeParse('privacy_notice').success).toBe(true);
+
+    expect(backupDownloadSchema.safeParse({}).success).toBe(true);
+    expect(backupDownloadSchema.safeParse({ password: undefined }).success).toBe(true);
+    expect(backupDownloadSchema.safeParse({ password: '' }).success).toBe(false);
+    expect(backupDownloadSchema.safeParse({ password: 'kurz' }).success).toBe(false);
+    expect(backupDownloadSchema.safeParse({ password: 'SicheresPassword1' }).success).toBe(true);
   });
 });

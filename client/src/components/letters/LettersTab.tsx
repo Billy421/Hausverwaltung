@@ -146,6 +146,28 @@ function buildTemplateTexts(
         subject: `Hinweis / Abmahnung wegen Verstoßes gegen die Hausordnung – ${unitLabel}`,
         body: `leider mussten wir feststellen, dass es im Zusammenhang mit dem Mietverhältnis ${unitLabel} zu folgendem Verstoß gekommen ist:\n\n[Konkrete Beschreibung mit Datum/Uhrzeit]\n\nWir bitten Sie eindringlich, dies ab sofort zu unterlassen und den vertraglichen Pflichten nachzukommen.`,
       };
+    case 'privacy_notice': {
+      const landlord = property?.landlordName || property?.name || '[Name Vermieter]';
+      const landlordAddress =
+        property?.landlordAddress ||
+        [property?.street, [property?.postalCode, property?.city].filter(Boolean).join(' ')]
+          .filter(Boolean)
+          .join(', ') ||
+        '[Anschrift Vermieter]';
+      const contactLines = [
+        landlord,
+        landlordAddress,
+        property?.landlordPhone ? `Telefon: ${property.landlordPhone}` : null,
+        property?.landlordEmail ? `E-Mail: ${property.landlordEmail}` : null,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      return {
+        subject: `Informationen zur Verarbeitung personenbezogener Daten gemäß Art. 13 DSGVO – ${unitLabel}`,
+        body: `nachfolgend informieren wir Sie gemäß Art. 13 der Datenschutz-Grundverordnung (DSGVO) über die Verarbeitung Ihrer personenbezogenen Daten im Zusammenhang mit Ihrem Mietverhältnis für ${unitLabel}.\n\n1. Verantwortlicher (Art. 13 Abs. 1 lit. a DSGVO)\n${contactLines}\n\n2. Verarbeitete Datenkategorien\nIm Rahmen des Mietverhältnisses verarbeiten wir insbesondere folgende personenbezogene Daten: Stamm- und Kontaktdaten (Name, Anrede, Anschrift, Telefonnummer, E-Mail-Adresse), Vertragsdaten (Mietvertrag, Ein- und Auszugsdaten, Personenzahl, Kautionsdaten), Zahlungs- und Bankdaten (IBAN, BIC, Mietzahlungen, Mahnungen, Nebenkostenabrechnungen) sowie Korrespondenz, Übergabeprotokolle und verbrauchsbezogene Zählerstände.\n\n3. Zwecke und Rechtsgrundlagen der Verarbeitung\nDie Verarbeitung erfolgt zur Anbahnung, Durchführung und Beendigung des Mietvertrags einschließlich Nebenkostenabrechnung, Kommunikation und Instandhaltung (Art. 6 Abs. 1 lit. b DSGVO), zur Erfüllung gesetzlicher Pflichten – insbesondere steuerrechtlicher Nachweis- und Aufbewahrungspflichten (Art. 6 Abs. 1 lit. c DSGVO) – sowie zur Wahrung berechtigter Interessen, etwa zur Geltendmachung oder Durchsetzung von Forderungen im Mahnwesen (Art. 6 Abs. 1 lit. f DSGVO).\n\n4. Empfänger personenbezogener Daten\nEine Weitergabe erfolgt nur, soweit dies für die Durchführung des Mietvertrags, gesetzliche Pflichten oder berechtigte Interessen erforderlich ist. Mögliche Empfänger sind insbesondere Messdienstleister (z. B. für Heiz- und Wasserkostenabrechnung), beauftragte Handwerker und Dienstleister (zur Terminvereinbarung bei Reparaturen/Wartung), Banken (Zahlungsverkehr), Steuerberater, Finanzämter, Versicherungen sowie im Streitfall Rechtsbeistände. Eine Übermittlung in Drittländer außerhalb der EU/des EWR findet durch uns nicht statt.\n\n5. Speicherdauer\nIhre Daten werden für die Dauer des Mietverhältnisses gespeichert. Nach Beendigung werden sie im Rahmen der gesetzlichen Verjährungsfristen (regelmäßig 3 Jahre gemäß § 195 BGB zuzüglich Abrechnungsfristen) sowie steuer- und handelsrechtlicher Aufbewahrungspflichten (in der Regel 6 bis 10 Jahre gemäß § 147 AO) aufbewahrt und anschließend gelöscht oder anonymisiert.\n\n6. Ihre Rechte als betroffene Person\nSie haben gegenüber dem Verantwortlichen das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16 DSGVO), Löschung (Art. 17 DSGVO), Einschränkung der Verarbeitung (Art. 18 DSGVO), Datenübertragbarkeit (Art. 20 DSGVO) sowie Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen (Art. 21 DSGVO). Zudem haben Sie das Recht, sich bei einer zuständigen Landesdatenschutz-Aufsichtsbehörde über die Verarbeitung Ihrer personenbezogenen Daten zu beschweren (Art. 77 DSGVO).\n\n7. Pflicht zur Bereitstellung der Daten (Art. 13 Abs. 2 lit. e DSGVO)\nDie Bereitstellung der genannten Daten ist für den Abschluss und die ordnungsgemäße Durchführung des Mietverhältnisses erforderlich. Ohne diese Daten kann der Mietvertrag nicht geschlossen oder erfüllt werden.`,
+      };
+    }
     default:
       return {
         subject: `Mitteilung zum Mietverhältnis – ${unitLabel}`,
@@ -426,7 +448,9 @@ export function LettersTab() {
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                 type === 'rent_increase'
                   ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  : type === 'privacy_notice'
+                    ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -695,6 +719,16 @@ export function LettersTab() {
               ))}
             </select>
           </div>
+
+          {form.letterType === 'privacy_notice' && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+              <strong className="font-semibold">Hinweis zur Vorlage:</strong> Dieses Schreiben
+              deckt die wesentlichen Informationspflichten nach Art. 13 DSGVO für private Vermieter
+              ab und ersetzt keine Rechtsberatung. Bitte prüfen Sie vor dem Versand insbesondere die
+              genannten Empfänger (z. B. Messdienstleister, Hausverwaltung, Steuerberater) und
+              ergänzen Sie den Text bei Bedarf.
+            </div>
+          )}
 
           {form.letterType === 'rent_increase' && (
             <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4">

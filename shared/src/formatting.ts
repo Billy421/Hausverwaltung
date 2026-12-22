@@ -449,6 +449,7 @@ export const LETTER_TYPE_LABELS: Record<LetterType, string> = {
   advance_adjustment: 'Anpassung NK-Vorauszahlung (§ 560 BGB)',
   appointment_notice: 'Terminankündigung (Handwerker)',
   warning: 'Abmahnung / Hausordnung',
+  privacy_notice: 'Datenschutzinformation (Art. 13 DSGVO)',
   general: 'Allgemeines Schreiben',
 };
 

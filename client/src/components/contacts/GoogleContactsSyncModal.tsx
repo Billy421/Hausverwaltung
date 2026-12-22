@@ -7,6 +7,7 @@ import {
   ChevronUp,
   ExternalLink,
   RefreshCw,
+  ShieldAlert,
   Unplug,
 } from 'lucide-react';
 import {
@@ -417,6 +418,21 @@ export function GoogleContactsSyncModal({
             </div>
           </div>
 
+          {/* DSGVO Notice */}
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <p>
+              <strong className="font-semibold">Datenschutz-Hinweis (DSGVO):</strong> Die
+              Hausverwaltung liest ausschließlich lesend aus Google (
+              <code>contacts.readonly</code>) und überträgt keine lokalen Daten an Google. Die
+              Speicherung personenbezogener Mieterdaten in einem privaten Google-Konto erfolgt
+              jedoch bei Google (ggf. Drittland USA, ohne Auftragsverarbeitungsvertrag). Für
+              Handwerker- und Firmenkontakte ist das in der Regel unproblematisch; private
+              Mieterdaten sollten aus Datenschutzgründen bevorzugt ausschließlich lokal in der
+              Hausverwaltung gepflegt werden.
+            </p>
+          </div>
+
           {/* Setup Guide */}
           <div className="rounded-lg border border-slate-200 bg-white">
             <button
@@ -688,6 +704,16 @@ export function GoogleContactsSyncModal({
                   : ''}
                 .
               </div>
+
+              {preview.availableTenants.length > 0 && (
+                <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                  <span>
+                    DSGVO-Hinweis: Private Mieterdaten sollten bevorzugt lokal in der Hausverwaltung
+                    statt in einem privaten Google-Konto gepflegt werden.
+                  </span>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                 <span className="font-medium text-slate-700">

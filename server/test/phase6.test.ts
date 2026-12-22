@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { loginWithPassword, resetAuthRateLimiter, setupPassword } from '../src/services/authService.js';
+import { buildZipBuffer } from '../src/services/zipBuilder.js';
 import { openDatabase } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrations.js';
 
@@ -44,6 +46,101 @@ function parseZipEntries(buffer: Buffer): Map<string, Buffer> {
     const raw = buffer.subarray(dataStart, dataStart + compressedSize);
     result.set(name, method === 8 ? inflateRawSync(raw) : raw);
 
+    cursor += 46 + nameLen + extraLen + commentLen;
+  }
+
+  return result;
+}
+
+function decryptAe2ZipEntries(buffer: Buffer, password: string): Map<string, Buffer> {
+  let eocdOffset = -1;
+  const minOffset = Math.max(0, buffer.length - 65557);
+  for (let i = buffer.length - 22; i >= minOffset; i--) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error('ZIP EOCD nicht gefunden');
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  let cursor = buffer.readUInt32LE(eocdOffset + 16);
+  const result = new Map<string, Buffer>();
+
+  for (let i = 0; i < totalEntries; i++) {
+    expect(buffer.readUInt32LE(cursor)).toBe(0x02014b50);
+    const flags = buffer.readUInt16LE(cursor + 8);
+    const method = buffer.readUInt16LE(cursor + 10);
+    const crc = buffer.readUInt32LE(cursor + 16);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const nameLen = buffer.readUInt16LE(cursor + 28);
+    const extraLen = buffer.readUInt16LE(cursor + 30);
+    const commentLen = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLen);
+
+    expect(flags).toBe(0x0801);
+    expect(method).toBe(99);
+    expect(crc).toBe(0);
+    expect(extraLen).toBe(11);
+
+    const cdExtra = buffer.subarray(cursor + 46 + nameLen, cursor + 46 + nameLen + extraLen);
+    expect(cdExtra.readUInt16LE(0)).toBe(0x9901);
+    expect(cdExtra.readUInt16LE(2)).toBe(7);
+    expect(cdExtra.readUInt16LE(4)).toBe(2);
+    expect(cdExtra.toString('ascii', 6, 8)).toBe('AE');
+    expect(cdExtra.readUInt8(8)).toBe(3); // AES-256
+    const actualMethod = cdExtra.readUInt16LE(9);
+
+    expect(buffer.readUInt32LE(localOffset)).toBe(0x04034b50);
+    const lhFlags = buffer.readUInt16LE(localOffset + 6);
+    const lhMethod = buffer.readUInt16LE(localOffset + 8);
+    const lhCrc = buffer.readUInt32LE(localOffset + 14);
+    const lhNameLen = buffer.readUInt16LE(localOffset + 26);
+    const lhExtraLen = buffer.readUInt16LE(localOffset + 28);
+    expect(lhFlags).toBe(0x0801);
+    expect(lhMethod).toBe(99);
+    expect(lhCrc).toBe(0);
+    expect(lhExtraLen).toBe(11);
+
+    const dataStart = localOffset + 30 + lhNameLen + lhExtraLen;
+    const payload = buffer.subarray(dataStart, dataStart + compressedSize);
+    const salt = payload.subarray(0, 16);
+    const pwVerify = payload.subarray(16, 18);
+    const ciphertext = payload.subarray(18, payload.length - 10);
+    const authCode = payload.subarray(payload.length - 10);
+
+    const derived = crypto.pbkdf2Sync(Buffer.from(password, 'utf8'), salt, 1000, 66, 'sha1');
+    const encKey = derived.subarray(0, 32);
+    const authKey = derived.subarray(32, 64);
+    const expectedPwVerify = derived.subarray(64, 66);
+    if (!pwVerify.equals(expectedPwVerify)) {
+      throw new Error('Falsches Backup-Passwort (pwVerify stimmt nicht überein).');
+    }
+
+    const expectedMac = crypto.createHmac('sha1', authKey).update(ciphertext).digest().subarray(0, 10);
+    if (!authCode.equals(expectedMac)) {
+      throw new Error('Integritätsprüfung fehlgeschlagen (HMAC stimmt nicht überein).');
+    }
+
+    const plaintext = Buffer.allocUnsafe(ciphertext.length);
+    if (ciphertext.length > 0) {
+      const numBlocks = Math.ceil(ciphertext.length / 16);
+      const counterBlocks = Buffer.alloc(numBlocks * 16);
+      for (let b = 0; b < numBlocks; b += 1) {
+        counterBlocks.writeBigUInt64LE(BigInt(b + 1), b * 16);
+      }
+      const cipher = crypto.createCipheriv('aes-256-ecb', encKey, null);
+      cipher.setAutoPadding(false);
+      const keystream = Buffer.concat([cipher.update(counterBlocks), cipher.final()]);
+      for (let j = 0; j < ciphertext.length; j += 1) {
+        plaintext[j] = ciphertext[j] ^ keystream[j];
+      }
+    }
+
+    result.set(name, actualMethod === 8 ? inflateRawSync(plaintext) : plaintext);
     cursor += 46 + nameLen + extraLen + commentLen;
   }
 
@@ -648,7 +745,86 @@ describe('Hausverwaltung API (Phase 6 – Steuer Anlage V, Backup & Passwortschu
     const backupUnauth = await app.inject({ method: 'GET', url: '/api/backup/download' });
     expect(backupUnauth.statusCode).toBe(401);
 
+    const backupPostUnauth = await app.inject({
+      method: 'POST',
+      url: '/api/backup/download',
+      payload: { password: 'BackupPassword123' },
+    });
+    expect(backupPostUnauth.statusCode).toBe(401);
+
     const docFileUnauth = await app.inject({ method: 'GET', url: `/api/documents/${docId}/file` });
     expect(docFileUnauth.statusCode).toBe(401);
+  });
+
+  it('supports unencrypted and WinZip AE-2 (AES-256) encrypted POST backup downloads', async () => {
+    const uploadRes = await app.inject({
+      method: 'POST',
+      url: '/api/documents',
+      payload: {
+        title: 'Verschlüsselter Beleg',
+        category: 'invoice',
+        fileName: 'geheim.txt',
+        mimeType: 'text/plain',
+        contentBase64: Buffer.from('Geheimer Beleginhalt DSGVO', 'utf8').toString('base64'),
+      },
+    });
+    expect(uploadRes.statusCode).toBe(201);
+
+    // Unencrypted POST backup
+    const plainRes = await app.inject({
+      method: 'POST',
+      url: '/api/backup/download',
+      payload: {},
+    });
+    expect(plainRes.statusCode).toBe(200);
+    expect(plainRes.headers['x-backup-encrypted']).toBe('false');
+    expect(plainRes.headers['cache-control']).toBe('no-store');
+    const plainEntries = parseZipEntries(plainRes.rawPayload);
+    const plainManifest = JSON.parse(plainEntries.get('manifest.json')!.toString('utf8'));
+    expect(plainManifest.encrypted).toBe(false);
+    expect(plainManifest.encryptionMethod).toBeNull();
+
+    // Too short password rejected
+    const shortRes = await app.inject({
+      method: 'POST',
+      url: '/api/backup/download',
+      payload: { password: 'kurz' },
+    });
+    expect(shortRes.statusCode).toBe(400);
+
+    // Encrypted POST backup
+    const password = 'SehrSicheresBackupPasswort!2026';
+    const encRes = await app.inject({
+      method: 'POST',
+      url: '/api/backup/download',
+      payload: { password },
+    });
+    expect(encRes.statusCode).toBe(200);
+    expect(encRes.headers['content-type']).toBe('application/zip');
+    expect(encRes.headers['x-backup-encrypted']).toBe('true');
+    expect(encRes.headers['cache-control']).toBe('no-store');
+    expect(String(encRes.headers['content-disposition'])).toContain('-aes256.zip');
+
+    // Wrong password fails verification
+    expect(() => decryptAe2ZipEntries(encRes.rawPayload, 'FalschesPasswort!123')).toThrow();
+
+    // Correct password decrypts all entries
+    const entries = decryptAe2ZipEntries(encRes.rawPayload, password);
+    expect(entries.has('hausverwaltung.db')).toBe(true);
+    expect(entries.has('manifest.json')).toBe(true);
+    const manifest = JSON.parse(entries.get('manifest.json')!.toString('utf8'));
+    expect(manifest.encrypted).toBe(true);
+    expect(manifest.encryptionMethod).toBe('WinZip AES-256 (AE-2)');
+
+    const docKeys = Array.from(entries.keys()).filter((k) => k.startsWith('documents/'));
+    expect(docKeys).toHaveLength(1);
+    expect(entries.get(docKeys[0])!.toString('utf8')).toBe('Geheimer Beleginhalt DSGVO');
+
+    // 0-byte file edge case in AE-2 mode
+    const emptyZip = buildZipBuffer([{ name: 'empty.txt', data: Buffer.alloc(0) }], new Date(), {
+      password,
+    });
+    const emptyEntries = decryptAe2ZipEntries(emptyZip, password);
+    expect(emptyEntries.get('empty.txt')!.length).toBe(0);
   });
 });

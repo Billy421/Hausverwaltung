@@ -20,6 +20,7 @@ export async function generateLetterPdfBuffer(
   const doc = new PDFDocument({
     size: 'A4',
     margin: 0,
+    bufferPages: true,
     info: {
       Title: `${LETTER_TYPE_LABELS[letter.letterType]} - ${letter.recipientName}`,
       Author: property.landlordName ?? property.name,
@@ -137,6 +138,36 @@ export async function generateLetterPdfBuffer(
   for (const para of paragraphs) {
     const trimmed = para.trim();
     if (!trimmed) continue;
+
+    const numberedMatch =
+      letter.letterType === 'privacy_notice'
+        ? /^(\d+\.\s+[^\n]+)\n([\s\S]+)$/.exec(trimmed)
+        : null;
+
+    if (numberedMatch) {
+      const heading = numberedMatch[1].trim();
+      const rest = numberedMatch[2].trim();
+      doc.font('Helvetica-Bold').fontSize(10);
+      const headingHeight = doc.heightOfString(heading, { width: contentWidth, lineGap: 1.5 });
+      doc.font('Helvetica').fontSize(10);
+      const restHeight = doc.heightOfString(rest, { width: contentWidth, lineGap: 2 });
+      ensureSpace(headingHeight + restHeight + mm(5));
+
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#0f172a').text(heading, leftMargin, cursorY, {
+        width: contentWidth,
+        lineGap: 1.5,
+      });
+      cursorY = doc.y + mm(1);
+
+      doc.font('Helvetica').fontSize(10).fillColor('#0f172a').text(rest, leftMargin, cursorY, {
+        width: contentWidth,
+        lineGap: 2,
+      });
+      cursorY = doc.y + mm(3.5);
+      continue;
+    }
+
+    doc.font('Helvetica').fontSize(10);
     const h = doc.heightOfString(trimmed, { width: contentWidth, lineGap: 2 });
     ensureSpace(h + mm(4));
     doc.font('Helvetica').fontSize(10).fillColor('#0f172a').text(trimmed, leftMargin, cursorY, {
@@ -262,22 +293,31 @@ export async function generateLetterPdfBuffer(
     });
   }
 
-  // Fußzeile
+  // Fußzeile auf jeder Seite (inkl. Seitenzahl bei mehrseitigen Schreiben)
   const footerParts = [
     landlordName,
     property.bankName ? `Bank: ${property.bankName}` : null,
     property.iban ? `IBAN: ${property.iban}` : null,
     property.bic ? `BIC: ${property.bic}` : null,
-  ].filter(Boolean);
+  ].filter((part): part is string => Boolean(part));
 
-  if (footerParts.length > 0) {
+  const range = doc.bufferedPageRange();
+  for (let i = 0; i < range.count; i += 1) {
+    const pageParts = [...footerParts];
+    if (range.count > 1) {
+      pageParts.push(`Seite ${i + 1} von ${range.count}`);
+    }
+    if (pageParts.length === 0) continue;
+
+    doc.switchToPage(range.start + i);
     doc
       .font('Helvetica')
       .fontSize(7.5)
       .fillColor('#64748b')
-      .text(footerParts.join('  ·  '), leftMargin, mm(282), {
+      .text(pageParts.join('  ·  '), leftMargin, mm(282), {
         width: contentWidth,
         align: 'center',
+        lineBreak: false,
       });
   }
 

@@ -67,7 +67,7 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
     title: 'Schreiben & Übergabeprotokolle',
     shortTitle: 'Schreiben & Protokolle',
     summary:
-      'DIN-5008-konforme Schreiben wie Mieterhöhungen, Wohnungsgeberbestätigungen und Kündigungen sowie Wohnungsübergabeprotokolle als PDF.',
+      'DIN-5008-konforme Schreiben wie Mieterhöhungen, Wohnungsgeberbestätigungen, Kündigungen und Datenschutzinformationen (Art. 13 DSGVO) sowie Wohnungsübergabeprotokolle als PDF.',
     primaryRoute: '/schreiben',
     routePatterns: ['/schreiben'],
     coveredFiles: [
@@ -89,8 +89,12 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
       'schlüssel',
       'protokoll',
       'pdf',
+      'dsgvo',
+      'datenschutz',
+      'datenschutzinformation',
+      'art 13',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-22',
     sections: [
       {
         id: 'schreiben-tab',
@@ -101,7 +105,7 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
         bullets: [
           {
             label: 'Typische Vorlagen',
-            text: 'Mieterhöhungsschreiben, Wohnungsgeberbestätigung, Kündigungsschreiben und allgemeine Standardschreiben.',
+            text: 'Mieterhöhungsschreiben, Wohnungsgeberbestätigung, Kündigungsschreiben, Datenschutzinformation (Art. 13 DSGVO) und allgemeine Standardschreiben.',
           },
           {
             label: 'PDF-Ausgabe',

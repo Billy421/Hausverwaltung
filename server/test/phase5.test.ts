@@ -365,4 +365,77 @@ describe('Hausverwaltung API (Phase 5 – Instandhaltung, Termine, Protokolle & 
     });
     expect(duplicateRes.statusCode).toBe(409);
   });
+
+  it('creates a privacy_notice letter, generates multi-page DIN 5008 PDF, and archives it', async () => {
+    const { unit, tenant, lease } = await seedBase();
+
+    const sections = [
+      'nachfolgend informieren wir Sie gemäß Art. 13 DSGVO über die Verarbeitung Ihrer personenbezogenen Daten.',
+      '1. Verantwortlicher (Art. 13 Abs. 1 lit. a DSGVO)\nMax Mustermann\nMusterstraße 1\n48143 Münster',
+      '2. Verarbeitete Datenkategorien\n' +
+        'Wir verarbeiten Stamm- und Kontaktdaten, Vertragsdaten, Zahlungsdaten und Korrespondenz. '.repeat(
+          10
+        ),
+      '3. Zwecke und Rechtsgrundlagen\n' +
+        'Die Verarbeitung erfolgt gemäß Art. 6 Abs. 1 lit. b, c und f DSGVO. '.repeat(12),
+      '4. Empfänger personenbezogener Daten\n' +
+        'Messdienstleister, Handwerker, Banken, Steuerberater, Finanzamt und Versicherungen. '.repeat(
+          12
+        ),
+      '5. Speicherdauer\n' +
+        'Gesetzliche Aufbewahrungsfristen nach § 195 BGB und § 147 AO werden eingehalten. '.repeat(
+          12
+        ),
+      '6. Ihre Rechte als betroffene Person\n' +
+        'Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit, Widerspruch und Beschwerderecht nach Art. 77 DSGVO. '.repeat(
+          10
+        ),
+    ].join('\n\n');
+
+    const letterRes = await app.inject({
+      method: 'POST',
+      url: '/api/letters',
+      payload: {
+        letterType: 'privacy_notice',
+        status: 'finalized',
+        unitId: unit.id,
+        leaseId: lease.id,
+        tenantId: tenant.id,
+        letterDate: '2026-12-22',
+        recipientName: 'Lena Weber',
+        recipientAddress: 'Musterstraße 1\n48143 Münster',
+        subject: 'Informationen zur Verarbeitung personenbezogener Daten gemäß Art. 13 DSGVO',
+        salutation: 'Sehr geehrte Frau Weber,',
+        body: sections,
+      },
+    });
+    expect(letterRes.statusCode).toBe(201);
+    const letter = letterRes.json();
+    expect(letter.letterType).toBe('privacy_notice');
+
+    const pdfRes = await app.inject({
+      method: 'GET',
+      url: `/api/letters/${letter.id}/pdf`,
+    });
+    expect(pdfRes.statusCode).toBe(200);
+    expect(pdfRes.headers['content-type']).toBe('application/pdf');
+    expect(pdfRes.rawPayload.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+
+    // Should produce a multi-page PDF with page count >= 2
+    const pageMatches = pdfRes.rawPayload.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? [];
+    expect(pageMatches.length).toBeGreaterThanOrEqual(2);
+
+    const archiveRes = await app.inject({
+      method: 'POST',
+      url: `/api/letters/${letter.id}/archive`,
+    });
+    expect(archiveRes.statusCode).toBe(200);
+    const archived = archiveRes.json();
+    expect(archived.documentId).toBeGreaterThan(0);
+
+    const doc = (
+      await app.inject({ method: 'GET', url: `/api/documents/${archived.documentId}` })
+    ).json();
+    expect(doc.category).toBe('correspondence');
+  });
 });

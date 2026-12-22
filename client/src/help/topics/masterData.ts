@@ -133,8 +133,10 @@ export const MASTER_DATA_TOPICS: HelpTopic[] = [
       'sync',
       'label',
       'oauth',
+      'dsgvo',
+      'datenschutz',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-22',
     sections: [
       {
         id: 'verwendung',
@@ -187,6 +189,8 @@ export const MASTER_DATA_TOPICS: HelpTopic[] = [
             text: 'Wird ein Kontakt in Google gelöscht oder aus dem gewählten Label entfernt, bleibt er in der Hausverwaltung erhalten, damit bestehende Verknüpfungen (z. B. Tickets) nicht verloren gehen.',
           },
         ],
+        warning:
+          'DSGVO-Hinweis: Die App liest zwar nur lesend aus Google und überträgt keine lokalen Daten an Google, aber personenbezogene Mieterdaten in einem privaten Google-Konto liegen bei Google (ggf. Drittland USA, ohne Auftragsverarbeitungsvertrag). Pflegen Sie private Mieterdaten aus Datenschutzgründen bevorzugt ausschließlich lokal in der Hausverwaltung.',
         tip: 'Die App fordert ausschließlich Leserechte (contacts.readonly) an. Ihr Google-Adressbuch wird zu keinem Zeitpunkt verändert.',
       },
     ],

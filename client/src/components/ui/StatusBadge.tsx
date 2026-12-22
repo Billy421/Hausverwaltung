@@ -359,6 +359,7 @@ export function LetterTypeBadge({ type }: { type: LetterType }) {
     advance_adjustment: 'border-sky-200 bg-sky-50 text-sky-700',
     appointment_notice: 'border-indigo-200 bg-indigo-50 text-indigo-700',
     warning: 'border-orange-200 bg-orange-50 text-orange-800',
+    privacy_notice: 'border-cyan-200 bg-cyan-50 text-cyan-800',
     general: 'border-slate-200 bg-slate-100 text-slate-700',
   };
   return (
