@@ -20,6 +20,7 @@ import type {
   MaintenanceTicketDetail,
   MeterDetail,
   MeterWithReadings,
+  MobileOtaManifest,
   Property,
   TenantWithLeases,
   UnitWithCurrentLease,
@@ -167,6 +168,13 @@ export const mobileApi = {
 
   getAuthStatus: (baseUrl?: string) =>
     request<AuthStatus>('/api/auth/status', { method: 'GET' }, { baseUrl, skipAuthEvent: true, timeoutMs: 8_000 }),
+
+  getMobileOtaManifest: (baseUrl?: string) =>
+    request<MobileOtaManifest>(
+      '/api/mobile/ota/manifest',
+      { method: 'GET' },
+      { baseUrl, skipAuthEvent: true, timeoutMs: 8_000 }
+    ),
 
   login: async (password: string, baseUrl?: string): Promise<AuthLoginResponse> => {
     const res = await request<AuthLoginResponse>(

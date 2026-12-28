@@ -80,6 +80,14 @@ for (const file of fs.readdirSync(migrationsDir).sort()) {
   }
 }
 
+const mobileOtaDir = path.join(rootDir, 'mobile', 'ota-dist');
+const mobileOtaManifest = path.join(mobileOtaDir, 'manifest.json');
+const mobileOtaBundle = path.join(mobileOtaDir, 'bundle.zip');
+if (fs.existsSync(mobileOtaManifest) && fs.existsSync(mobileOtaBundle)) {
+  assets['mobile-ota/manifest.json'] = mobileOtaManifest;
+  assets['mobile-ota/bundle.zip'] = mobileOtaBundle;
+}
+
 const seaConfig = {
   main: bundlePath,
   output: exePath,

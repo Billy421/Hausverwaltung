@@ -7,7 +7,12 @@ on:
     paths:
       - 'mobile/**'
       - 'shared/**'
+      - 'scripts/package-mobile-ota.mjs'
+      - 'scripts/mobile-ota-hash.mjs'
       - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -32,24 +37,94 @@ jobs:
       - name: Abhängigkeiten installieren
         run: npm ci
 
-      - name: Shared & Mobile Web-App bauen
+      - name: Versionsnummer bestimmen
+        id: version
+        run: |
+          MAJOR_MINOR=$(node -p "const v=require('./mobile/package.json').version||'0.1.0'; const p=v.split('.'); p[0]+'.'+(p[1]||'0')")
+          VERSION_CODE="${{ github.run_number }}"
+          VERSION_NAME="${MAJOR_MINOR}.${VERSION_CODE}"
+          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "Berechnete Version: ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+
+      - name: Shared & Mobile Web-App bauen (inkl. OTA-Paket)
         run: |
           npm run build -w shared
           npm run build -w mobile
+
+      - name: OTA-Version auslesen
+        run: |
+          OTA_VERSION=$(node -p "const fs=require('fs'); const p='./mobile/ota-dist/manifest.json'; fs.existsSync(p)?JSON.parse(fs.readFileSync(p,'utf8')).version:'unbekannt'")
+          echo "OTA_VERSION=${OTA_VERSION}" >> "$GITHUB_ENV"
 
       - name: Capacitor Android synchronisieren
         working-directory: mobile
         run: npx cap sync android
 
-      - name: Debug-APK bauen
+      - name: APK bauen (signiertes Release oder Debug-Fallback)
         working-directory: mobile/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          export ANDROID_VERSION_CODE="${VERSION_CODE}"
+          export ANDROID_VERSION_NAME="${VERSION_NAME}"
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Baue signierte Release-APK..."
+            KEYSTORE_FILE="${RUNNER_TEMP}/hv-mobil-release.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
+            export ANDROID_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+            export ANDROID_KEY_ALIAS="$KEY_ALIAS"
+            export ANDROID_KEY_PASSWORD="$KEY_PASSWORD"
+            ./gradlew assembleRelease --no-daemon
+            rm -f "$KEYSTORE_FILE"
+            cp app/build/outputs/apk/release/app-release.apk "${RUNNER_TEMP}/hv-mobil.apk"
+            echo "APK_FILENAME=hv-mobil.apk" >> "$GITHUB_ENV"
+            echo "IS_SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Keystore-Secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) nicht gesetzt – baue unsignierte Debug-APK als Fallback."
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "${RUNNER_TEMP}/hv-mobil-debug.apk"
+            echo "APK_FILENAME=hv-mobil-debug.apk" >> "$GITHUB_ENV"
+            echo "IS_SIGNED=false" >> "$GITHUB_ENV"
+          fi
 
       - name: APK als Artefakt hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: hv-mobil-debug-apk
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: hv-mobil-apk
+          path: ${{ runner.temp }}/${{ env.APK_FILENAME }}
           retention-days: 30
+
+      - name: GitHub Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="mobile-v${VERSION_NAME}"
+          APK_PATH="${RUNNER_TEMP}/${APK_FILENAME}"
+          if [ "$IS_SIGNED" = "true" ]; then
+            SIGNING_TEXT="Signierte Release-APK (direkt drüberinstallierbar, Daten bleiben erhalten)"
+          else
+            SIGNING_TEXT="Debug-APK (Keystore-Secrets noch nicht hinterlegt)"
+          fi
+
+          NOTES=$(cat <<EOF
+          - **Version:** \`${VERSION_NAME}\` (\`versionCode ${VERSION_CODE}\`)
+          - **OTA-Web-Bundle:** \`${OTA_VERSION}\`
+          - **Signatur:** ${SIGNING_TEXT}
+          - **Obtainium:** Kompatibel mit GitHub-Releases dieses Repositories (Asset: \`${APK_FILENAME}\`).
+          EOF
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --title "HV Mobil v${VERSION_NAME}" \
+              --notes "$NOTES"
+          fi

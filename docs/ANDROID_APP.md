@@ -25,15 +25,55 @@ Standardmäßig startet der Hausverwaltung-Server nur auf `127.0.0.1` (nur auf d
 
 > **Sicherheitshinweis (`network_security_config.xml`):** Da Androids Network Security Config keine privaten CIDR-Bereiche wie `192.168.0.0/16` oder `100.64.0.0/10` als Muster unterstützt, erlaubt `HV Mobil` HTTP-Verbindungen (`cleartextTrafficPermitted="true"`), damit lokale LAN-/VPN-IPs funktionieren. Nutzen Sie unverschlüsseltes HTTP ausschließlich im vertrauenswürdigen Heimnetz oder über ein verschlüsseltes VPN (WireGuard/Tailscale).
 
-## 3. APK erzeugen & installieren
+## 3. Updates & APK erzeugen
 
-### Option A: Automatisch via GitHub Actions (empfohlen, kein Android SDK nötig)
+### Option A: Self-Hosted Live-Updates (OTA) über den eigenen Server (Alltag)
 
-1. Push auf GitHub oder manueller Start unter **Actions → Android APK bauen (HV Mobil) → Run workflow**.
-2. Nach dem Durchlauf das Artefakt **`hv-mobil-debug-apk`** herunterladen.
-3. Die enthaltene `app-debug.apk` auf das Android-Smartphone übertragen und installieren (Installation aus unbekannten Quellen für den Browser/Dateimanager erlauben).
+Für Änderungen an der Benutzeroberfläche (`mobile/src`, `shared`) ist **keine neue APK** nötig:
 
-### Option B: Lokal auf Windows bauen
+1. Auf dem PC bauen:
+   ```powershell
+   npm.cmd run build:mobile
+   # oder komplett:
+   npm.cmd run build
+   ```
+   Dadurch entstehen automatisch `mobile/ota-dist/bundle.zip` und `mobile/ota-dist/manifest.json` (außerhalb von `mobile/dist/`, sodass sie nicht in der APK landen).
+2. Der laufende Hausverwaltung-Server liefert das Paket sofort unter `/api/mobile/ota/manifest` und `/api/mobile/ota/bundle.zip` aus – **ohne Server-Neustart**.
+3. **HV Mobil** prüft im Heimnetz/VPN automatisch beim Start (sowie manuell unter **Einstellungen → App-Version & Live-Updates**) auf neue Versionen und installiert sie mit einem Tippen inklusive SHA-256-Prüfung und automatischem Rollback.
+
+> **Wann ist doch eine neue APK nötig?** Nur bei nativen Änderungen (Java-Code, neue Capacitor-Plugins oder `AndroidManifest.xml`).
+
+### Option B: Automatische Release-APKs via GitHub Actions & Obtainium (empfohlen)
+
+Der Workflow `.github/workflows/android-apk.yml` zählt `versionCode` automatisch über `github.run_number` hoch und veröffentlicht die fertige APK direkt als **GitHub Release** (`mobile-v0.1.<nr>`).
+
+#### Einmalig: Festen Release-Keystore anlegen (damit Drüberinstallieren ohne Datenverlust klappt)
+
+```powershell
+keytool -genkeypair -v -keystore hv-mobil-release.keystore -alias hv-mobil -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("hv-mobil-release.keystore")) | Set-Clipboard
+```
+
+> **Wichtig:** Die Datei `hv-mobil-release.keystore` sicher extern aufbewahren (nicht ins Git-Repository einchecken!).
+
+Hinterlegen Sie anschließend im GitHub-Repository unter **Settings → Secrets and variables → Actions** folgende Secrets:
+
+| Secret | Inhalt |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Base64-String aus der Zwischenablage |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore-Passwort |
+| `ANDROID_KEY_ALIAS` | `hv-mobil` |
+| `ANDROID_KEY_PASSWORD` | Key-Passwort |
+
+Solange diese Secrets noch nicht gesetzt sind, baut der Workflow automatisch eine Debug-APK (`hv-mobil-debug.apk`) als Fallback.
+
+#### Automatische APK-Updates mit Obtainium
+
+1. Die kostenlose Open-Source-App **Obtainium** auf Android installieren.
+2. GitHub-Repository-URL hinzufügen (bei privatem Repo in Obtainium ein GitHub-Token mit Lesezugriff hinterlegen).
+3. Obtainium erkennt neue `mobile-v*`-Releases und aktualisiert **HV Mobil** mit einem Tippen.
+
+### Option C: Lokal auf Windows bauen
 
 Voraussetzungen:
 - **JDK 21** (`JAVA_HOME` gesetzt)

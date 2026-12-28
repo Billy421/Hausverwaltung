@@ -64,6 +64,7 @@ import type {
   MeterDetail,
   MeterType,
   MeterWithReadings,
+  MobileOtaManifest,
   MonthlyRentOverview,
   MoveInChecklistItemKey,
   NetworkInfoResponse,
@@ -403,6 +404,7 @@ export const api = {
   },
 
   getNetworkInfo: () => request<NetworkInfoResponse>('/api/system/network-info'),
+  getMobileOtaManifest: () => request<MobileOtaManifest>('/api/mobile/ota/manifest'),
   seedDemoData: () =>
     request<{ createdUnits: number; createdTenants: number; createdLeases: number }>(
       '/api/system/seed-demo',

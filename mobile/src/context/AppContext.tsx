@@ -20,6 +20,15 @@ import {
   type OfflineQueueItem,
 } from '../lib/offlineDb';
 import {
+  checkForOtaUpdate,
+  createInitialOtaState,
+  downloadAndApplyOtaUpdate,
+  getOtaBundleInfo,
+  notifyOtaAppReady,
+  resetOtaToBuiltin,
+  type OtaState,
+} from '../lib/otaUpdater';
+import {
   clearPendingSharedFile,
   getPendingSharedFile,
   subscribeSharedFiles,
@@ -51,6 +60,7 @@ interface AppContextValue {
   themePreference: ThemePreference;
   pendingSharedFile: SharedFilePayload | null;
   toasts: ToastMessage[];
+  otaState: OtaState;
   showToast: (text: string, kind?: ToastMessage['kind']) => void;
   dismissToast: (id: string) => void;
   configureServer: (url: string) => Promise<void>;
@@ -61,6 +71,10 @@ interface AppContextValue {
   refreshQueue: () => Promise<void>;
   setThemePreference: (pref: ThemePreference) => Promise<void>;
   consumePendingSharedFile: () => SharedFilePayload | null;
+  checkOtaUpdate: (options?: { silent?: boolean }) => Promise<void>;
+  installOtaUpdate: () => Promise<void>;
+  resetOtaBundle: () => Promise<void>;
+  dismissOtaBanner: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -80,11 +94,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [themePreference, setThemePrefState] = useState<ThemePreference>('system');
   const [pendingSharedFile, setPendingSharedFile] = useState<SharedFilePayload | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [otaState, setOtaState] = useState<OtaState>(() => createInitialOtaState());
 
   const isDevRelativeMode = !Capacitor.isNativePlatform() && import.meta.env.DEV;
   const isConfigured = Boolean(serverUrl) || isDevRelativeMode;
 
   const isSyncingRef = useRef(false);
+  const isCheckingOtaRef = useRef(false);
+  const lastOtaCheckMsRef = useRef(0);
   const pendingSharedRef = useRef<SharedFilePayload | null>(null);
 
   const showToast = useCallback((text: string, kind: ToastMessage['kind'] = 'info') => {
@@ -187,15 +204,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     async function bootstrap() {
-      const [savedUrl, savedTheme] = await Promise.all([
+      void notifyOtaAppReady();
+
+      const [savedUrl, savedTheme, bundleInfo] = await Promise.all([
         storage.getServerUrl(),
         storage.getThemePreference(),
+        getOtaBundleInfo(),
       ]);
       if (!active) return;
 
       setServerUrl(savedUrl);
       setThemePrefState(savedTheme);
       applyTheme(savedTheme);
+      setOtaState((prev) => ({
+        ...prev,
+        nativeVersion: bundleInfo.nativeVersion,
+        activeBundleId: bundleInfo.activeBundleId,
+        isOtaBundle: bundleInfo.isOtaBundle,
+      }));
 
       await Promise.all([refreshQueue(), refreshLastSync()]);
 
@@ -229,11 +255,135 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [isDevRelativeMode, refreshLastSync, refreshQueue]);
 
+  const checkOtaUpdate = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (isCheckingOtaRef.current || !isConfigured) return;
+      if (options?.silent && Date.now() - lastOtaCheckMsRef.current < 5 * 60 * 1000) {
+        return;
+      }
+
+      isCheckingOtaRef.current = true;
+      lastOtaCheckMsRef.current = Date.now();
+      setOtaState((prev) => ({
+        ...prev,
+        status: prev.status === 'downloading' ? prev.status : 'checking',
+        error: null,
+      }));
+
+      try {
+        const result = await checkForOtaUpdate(serverUrl || undefined);
+        const checkedAt = new Date().toISOString();
+
+        if (!result.manifest.available) {
+          setOtaState((prev) => ({
+            ...prev,
+            status: 'unavailable',
+            availableUpdate: null,
+            lastCheckedAt: checkedAt,
+            error: null,
+          }));
+          if (!options?.silent) {
+            showToast('Auf dem Server ist noch kein Live-Update-Paket hinterlegt.', 'info');
+          }
+          return;
+        }
+
+        if (result.updateAvailable) {
+          setOtaState((prev) => ({
+            ...prev,
+            status: 'update-available',
+            availableUpdate: result.manifest,
+            lastCheckedAt: checkedAt,
+            error: null,
+            bannerDismissed:
+              prev.availableUpdate?.version === result.manifest.version && options?.silent
+                ? prev.bannerDismissed
+                : false,
+          }));
+          if (!options?.silent) {
+            showToast(`App-Update ${result.manifest.version} verfügbar.`, 'info');
+          }
+        } else {
+          setOtaState((prev) => ({
+            ...prev,
+            status: 'up-to-date',
+            availableUpdate: null,
+            lastCheckedAt: checkedAt,
+            error: null,
+          }));
+          if (!options?.silent) {
+            showToast('Die App ist auf dem neuesten Stand.', 'success');
+          }
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Update-Prüfung fehlgeschlagen.';
+        setOtaState((prev) => ({
+          ...prev,
+          status: 'error',
+          lastCheckedAt: new Date().toISOString(),
+          error: options?.silent ? prev.error : message,
+        }));
+        if (!options?.silent) {
+          showToast(message, 'warning');
+        }
+      } finally {
+        isCheckingOtaRef.current = false;
+      }
+    },
+    [isConfigured, serverUrl, showToast]
+  );
+
+  const installOtaUpdate = useCallback(async () => {
+    const manifest = otaState.availableUpdate;
+    if (!manifest || otaState.status === 'downloading') return;
+    if (!Capacitor.isNativePlatform()) {
+      showToast('Live-Updates können nur in der Android-App installiert werden.', 'info');
+      return;
+    }
+
+    setOtaState((prev) => ({ ...prev, status: 'downloading', error: null }));
+    try {
+      await downloadAndApplyOtaUpdate(serverUrl, manifest);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Update konnte nicht installiert werden.';
+      setOtaState((prev) => ({
+        ...prev,
+        status: 'update-available',
+        error: message,
+      }));
+      showToast(message, 'error');
+    }
+  }, [otaState.availableUpdate, otaState.status, serverUrl, showToast]);
+
+  const resetOtaBundle = useCallback(async () => {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      await resetOtaToBuiltin();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Zurücksetzen fehlgeschlagen.',
+        'error'
+      );
+    }
+  }, [showToast]);
+
+  const dismissOtaBanner = useCallback(() => {
+    setOtaState((prev) => ({ ...prev, bannerDismissed: true }));
+  }, []);
+
   // Automatische Synchronisation nach Initialisierung wenn online + authentifiziert
   useEffect(() => {
     if (!initialized || !isConfigured || !isOnline || !isAuthenticated) return;
     void syncNow({ silent: true });
   }, [initialized, isConfigured, isOnline, isAuthenticated, syncNow]);
+
+  // Automatische stille OTA-Prüfung auf nativen Geräten
+  useEffect(() => {
+    if (!initialized || !isConfigured || !isOnline || !Capacitor.isNativePlatform()) return;
+    void checkOtaUpdate({ silent: true });
+  }, [initialized, isConfigured, isOnline, checkOtaUpdate]);
 
   // Netzwerk-, App-Foreground- und Event-Listener
   useEffect(() => {
@@ -274,8 +424,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
 
       void CapApp.addListener('appStateChange', ({ isActive }) => {
-        if (isActive && isConfigured && isAuthenticated) {
-          void syncNow({ silent: true });
+        if (isActive && isConfigured) {
+          if (isAuthenticated) {
+            void syncNow({ silent: true });
+          }
+          void checkOtaUpdate({ silent: true });
         }
       }).then((handle) => {
         cleanupApp = () => {
@@ -301,7 +454,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cleanupApp?.();
       cleanupShare?.();
     };
-  }, [isAuthenticated, isConfigured, refreshLastSync, refreshQueue, syncNow]);
+  }, [checkOtaUpdate, isAuthenticated, isConfigured, refreshLastSync, refreshQueue, syncNow]);
 
   const configureServer = useCallback(
     async (url: string) => {
@@ -382,6 +535,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       themePreference,
       pendingSharedFile,
       toasts,
+      otaState,
       showToast,
       dismissToast,
       configureServer,
@@ -392,6 +546,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshQueue,
       setThemePreference,
       consumePendingSharedFile,
+      checkOtaUpdate,
+      installOtaUpdate,
+      resetOtaBundle,
+      dismissOtaBanner,
     }),
     [
       initialized,
@@ -409,6 +567,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       themePreference,
       pendingSharedFile,
       toasts,
+      otaState,
       showToast,
       dismissToast,
       configureServer,
@@ -419,6 +578,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshQueue,
       setThemePreference,
       consumePendingSharedFile,
+      checkOtaUpdate,
+      installOtaUpdate,
+      resetOtaBundle,
+      dismissOtaBanner,
     ]
   );
 

@@ -26,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  formatDateDe,
   formatDateTimeDe,
   formatFileSize,
   type BackupInspectResult,
@@ -119,6 +120,11 @@ export function SettingsBackupPage() {
   const { data: networkInfo } = useQuery({
     queryKey: ['network-info'],
     queryFn: api.getNetworkInfo,
+  });
+
+  const { data: mobileOtaManifest } = useQuery({
+    queryKey: ['mobile-ota-manifest'],
+    queryFn: api.getMobileOtaManifest,
   });
 
   const { data: safetyBackups = [] } = useQuery({
@@ -1313,6 +1319,30 @@ export function SettingsBackupPage() {
             ) : (
               <p className="mt-1 text-xs text-slate-500">
                 Keine privaten IPv4-Adressen erkannt.
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+            <p className="font-semibold text-slate-900">Live-Update-Paket (OTA)</p>
+            {mobileOtaManifest?.available ? (
+              <div className="mt-1 space-y-1 text-slate-700">
+                <p>
+                  Version <code className="font-semibold text-slate-900">{mobileOtaManifest.version}</code>{' '}
+                  · {(mobileOtaManifest.sizeBytes / 1024).toFixed(0)} KB
+                  {mobileOtaManifest.builtAt
+                    ? ` · erstellt am ${formatDateDe(mobileOtaManifest.builtAt.slice(0, 10))}`
+                    : ''}
+                </p>
+                <p className="text-slate-600">
+                  „HV Mobil“ erkennt dieses Update im Heimnetz oder VPN automatisch und kann es
+                  direkt ohne neue APK installieren.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-1 text-slate-600">
+                Noch kein OTA-Paket vorhanden. Führen Sie <code>npm.cmd run build:mobile</code>{' '}
+                (oder <code>npm.cmd run build</code>) aus, um das Live-Update-Paket zu erzeugen.
               </p>
             )}
           </div>

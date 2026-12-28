@@ -2110,6 +2110,15 @@ export interface NetworkInfoResponse {
   isLoopbackOnly: boolean;
 }
 
+export interface MobileOtaManifest {
+  available: boolean;
+  version: string;
+  sha256: string;
+  sizeBytes: number;
+  builtAt: string;
+  downloadPath: string;
+}
+
 export const authLoginSchema = z.object({
   password: z.string().min(1, 'Passwort ist erforderlich.'),
   returnToken: z.boolean().optional(),

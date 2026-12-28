@@ -8,6 +8,12 @@ const config: CapacitorConfig = {
     CapacitorHttp: {
       enabled: true,
     },
+    CapacitorUpdater: {
+      autoUpdate: false,
+      statsUrl: '',
+      resetWhenUpdate: true,
+      httpsOnly: false,
+    },
   },
   android: {
     allowMixedContent: true,

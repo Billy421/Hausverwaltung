@@ -28,6 +28,7 @@ import { registerLeaseRoutes } from './routes/leases.js';
 import { registerLetterRoutes } from './routes/letters.js';
 import { registerMaintenanceRoutes } from './routes/maintenance.js';
 import { registerMeterRoutes } from './routes/meters.js';
+import { registerMobileOtaRoutes } from './routes/mobileOta.js';
 import { registerPaymentRoutes } from './routes/payments.js';
 import { registerPropertyRoutes } from './routes/property.js';
 import { registerSystemRoutes } from './routes/system.js';
@@ -45,6 +46,8 @@ const PUBLIC_API_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/logout',
   '/api/contacts/google/auth/callback',
+  '/api/mobile/ota/manifest',
+  '/api/mobile/ota/bundle.zip',
 ]);
 
 const MIME_TYPES: Record<string, string> = {
@@ -114,6 +117,7 @@ export interface BuildAppOptions {
   dbPath?: string;
   documentsDir?: string;
   safetyBackupsDir?: string;
+  mobileOtaDir?: string;
   serveStatic?: boolean;
   logger?: boolean;
   enableBackgroundTasks?: boolean;
@@ -184,6 +188,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   registerSystemRoutes(app, db);
+  registerMobileOtaRoutes(app, options.mobileOtaDir);
   registerPropertyRoutes(app, db);
   registerUnitRoutes(app, db);
   registerTenantRoutes(app, db);

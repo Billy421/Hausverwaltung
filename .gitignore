@@ -3,6 +3,9 @@ dist/
 dist-exe/
 coverage/
 data/
+ota-dist/
+*.jks
+*.keystore
 .env
 *.db
 *.db-wal

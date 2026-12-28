@@ -1,13 +1,15 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Building2,
   CloudOff,
+  Download,
   Gauge,
   LayoutDashboard,
   Receipt,
   RefreshCw,
   Settings,
   Wrench,
+  X,
 } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
@@ -23,7 +25,17 @@ const TABS = [
 ];
 
 export function MobileLayout() {
-  const { isOnline, isSyncing, pendingCount, failedCount, pendingSharedFile, syncNow } = useApp();
+  const {
+    isOnline,
+    isSyncing,
+    pendingCount,
+    failedCount,
+    pendingSharedFile,
+    otaState,
+    syncNow,
+    installOtaUpdate,
+    dismissOtaBanner,
+  } = useApp();
   const [propertyName, setPropertyName] = useState('HV Mobil');
   const navigate = useNavigate();
 
@@ -106,6 +118,49 @@ export function MobileLayout() {
           </div>
         </div>
       </header>
+
+      {otaState.availableUpdate &&
+        (!otaState.bannerDismissed || otaState.status === 'downloading') && (
+          <div className="mx-auto w-full max-w-lg px-4 pt-3">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-950">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">
+                  App-Update verfügbar ({otaState.availableUpdate.version})
+                </p>
+                <p className="text-[11px] text-emerald-800">
+                  {otaState.status === 'downloading'
+                    ? 'Lade Update herunter und starte neu…'
+                    : `${(otaState.availableUpdate.sizeBytes / 1024).toFixed(0)} KB · Direkte Installation ohne APK`}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  disabled={otaState.status === 'downloading'}
+                  onClick={() => void installOtaUpdate()}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-emerald-700 px-2.5 text-xs font-semibold text-white disabled:opacity-60"
+                >
+                  {otaState.status === 'downloading' ? (
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  Aktualisieren
+                </button>
+                {otaState.status !== 'downloading' && (
+                  <button
+                    type="button"
+                    onClick={dismissOtaBanner}
+                    aria-label="Update-Hinweis ausblenden"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
       <main className="pb-nav mx-auto w-full max-w-lg px-4 pt-4">
         <Outlet />

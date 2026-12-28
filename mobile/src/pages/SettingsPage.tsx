@@ -1,9 +1,11 @@
+import { Capacitor } from '@capacitor/core';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateDe } from '@hausverwaltung/shared';
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Download,
   LogOut,
   RefreshCw,
   RotateCcw,
@@ -24,13 +26,18 @@ export function SettingsPage() {
     queueItems,
     lastSyncAt,
     themePreference,
+    otaState,
     configureServer,
     logoutDevice,
     syncNow,
     refreshQueue,
     setThemePreference,
+    checkOtaUpdate,
+    installOtaUpdate,
+    resetOtaBundle,
     showToast,
   } = useApp();
+  const isNativeApp = Capacitor.isNativePlatform();
 
   const [urlInput, setUrlInput] = useState(serverUrl);
   const [testingUrl, setTestingUrl] = useState(false);
@@ -259,6 +266,123 @@ export function SettingsPage() {
         >
           Lesecache leeren
         </button>
+      </section>
+
+      {/* App-Version & Live-Updates */}
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">App-Version &amp; Live-Updates</h3>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              otaState.isOtaBundle
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {otaState.isOtaBundle ? 'Live-Update (OTA)' : 'APK-Basis'}
+          </span>
+        </div>
+
+        <dl className="space-y-1 text-xs text-slate-600">
+          <div className="flex items-center justify-between gap-2">
+            <dt>Web-Version</dt>
+            <dd className="font-mono font-semibold text-slate-900">{otaState.currentVersion}</dd>
+          </div>
+          {otaState.nativeVersion && (
+            <div className="flex items-center justify-between gap-2">
+              <dt>Native APK-Version</dt>
+              <dd className="font-mono font-medium text-slate-800">{otaState.nativeVersion}</dd>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <dt>Zuletzt geprüft</dt>
+            <dd>
+              {otaState.lastCheckedAt
+                ? formatDateDe(otaState.lastCheckedAt.slice(0, 10))
+                : 'Noch nie'}
+            </dd>
+          </div>
+        </dl>
+
+        {otaState.status === 'up-to-date' && (
+          <p className="flex items-center gap-1.5 text-xs text-emerald-700">
+            <CheckCircle2 className="h-4 w-4" />
+            Die App ist auf dem neuesten Stand.
+          </p>
+        )}
+
+        {otaState.status === 'unavailable' && (
+          <p className="text-xs text-slate-500">
+            Auf dem Server ist derzeit kein Live-Update-Paket vorhanden.
+          </p>
+        )}
+
+        {otaState.error && (
+          <p className="flex items-start gap-1.5 text-xs text-rose-700">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{otaState.error}</span>
+          </p>
+        )}
+
+        {otaState.availableUpdate && (
+          <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+            <p className="font-semibold">
+              Update verfügbar: {otaState.availableUpdate.version}
+            </p>
+            <p className="text-[11px] text-emerald-800">
+              Größe: {(otaState.availableUpdate.sizeBytes / 1024).toFixed(0)} KB
+              {otaState.availableUpdate.builtAt
+                ? ` · Erstellt: ${formatDateDe(otaState.availableUpdate.builtAt.slice(0, 10))}`
+                : ''}
+            </p>
+            {isNativeApp ? (
+              <button
+                type="button"
+                disabled={otaState.status === 'downloading'}
+                onClick={() => void installOtaUpdate()}
+                className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                {otaState.status === 'downloading' ? (
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
+                {otaState.status === 'downloading'
+                  ? 'Installiere Update…'
+                  : 'Update jetzt installieren & neu starten'}
+              </button>
+            ) : (
+              <p className="text-[11px] text-emerald-900">
+                Hinweis: Live-Updates können nur in der installierten Android-App angewendet werden.
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={otaState.status === 'checking' || otaState.status === 'downloading'}
+            onClick={() => void checkOtaUpdate({ silent: false })}
+            className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${otaState.status === 'checking' ? 'animate-spin' : ''}`}
+            />
+            {otaState.status === 'checking' ? 'Prüfe…' : 'Nach Update suchen'}
+          </button>
+
+          {isNativeApp && otaState.isOtaBundle && (
+            <button
+              type="button"
+              onClick={() => void resetOtaBundle()}
+              className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Auf APK-Standardversion zurücksetzen
+            </button>
+          )}
+        </div>
       </section>
     </div>
   );
