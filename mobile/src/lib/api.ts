@@ -265,6 +265,8 @@ export const mobileApi = {
       },
       { timeoutMs: 45_000 }
     ),
+  deleteDocument: (id: number) =>
+    request<void>(`/api/documents/${id}`, { method: 'DELETE' }),
   fetchDocumentBlobUrl: async (documentId: number): Promise<string> => {
     const baseUrl = await storage.getServerUrl();
     const token = await storage.getAuthToken();

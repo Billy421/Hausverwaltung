@@ -76,6 +76,20 @@ export function TicketsPage() {
   const [detailPhotos, setDetailPhotos] = useState<PickedMediaFile[]>([]);
   const [detailSaving, setDetailSaving] = useState(false);
 
+  type PreviewItem =
+    | { kind: 'doc'; doc: DocumentDetail; imageUrl: string | null }
+    | { kind: 'pending'; source: 'new' | 'detail'; index: number; file: PickedMediaFile };
+
+  const [previewItem, setPreviewItem] = useState<PreviewItem | null>(null);
+  const [deleteDocTarget, setDeleteDocTarget] = useState<DocumentDetail | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<number | null>(null);
+
+  const revokeIfBlobUrl = (url: string | undefined | null) => {
+    if (url?.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  };
+
   // Neuer Termin Sheet
   const [showNewEvent, setShowNewEvent] = useState(false);
   const [eTitle, setETitle] = useState('');
@@ -133,7 +147,7 @@ export function TicketsPage() {
           try {
             const blobUrl = await mobileApi.fetchDocumentBlobUrl(doc.id);
             if (cancelled) {
-              URL.revokeObjectURL(blobUrl);
+              revokeIfBlobUrl(blobUrl);
               return;
             }
             createdUrls.push(blobUrl);
@@ -151,9 +165,25 @@ export function TicketsPage() {
     void loadTicketPhotos();
     return () => {
       cancelled = true;
-      for (const u of createdUrls) URL.revokeObjectURL(u);
+      for (const u of createdUrls) revokeIfBlobUrl(u);
     };
   }, [selectedTicket, isOnline]);
+
+  useEffect(() => {
+    if (!deleteDocTarget && !previewItem && !selectedTicket) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (deleteDocTarget) {
+        setDeleteDocTarget(null);
+      } else if (previewItem) {
+        setPreviewItem(null);
+      } else if (selectedTicket) {
+        setSelectedTicket(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteDocTarget, previewItem, selectedTicket]);
 
   const filteredTickets = useMemo(() => {
     return tickets.filter((t) => {
@@ -343,7 +373,17 @@ export function TicketsPage() {
             });
             uploadedDocs.push(doc);
           }
+          const addedUrls: Record<number, string> = {};
+          uploadedDocs.forEach((doc, idx) => {
+            const pUrl = detailPhotos[idx]?.previewUrl;
+            if (pUrl) {
+              addedUrls[doc.id] = pUrl;
+            }
+          });
           setTicketDocs((prev) => [...uploadedDocs, ...prev]);
+          if (Object.keys(addedUrls).length > 0) {
+            setTicketDocUrls((prev) => ({ ...prev, ...addedUrls }));
+          }
           setDetailPhotos([]);
           showToast(`${uploadedDocs.length} Foto(s) hochgeladen.`, 'success');
           return;
@@ -367,6 +407,67 @@ export function TicketsPage() {
       showToast('Fotos offline gespeichert – werden synchronisiert.', 'info');
     } finally {
       setDetailSaving(false);
+    }
+  };
+
+  const openDocPreview = async (doc: DocumentDetail) => {
+    if (doc.mimeType.toLowerCase().startsWith('image/')) {
+      let imageUrl: string | null = ticketDocUrls[doc.id] ?? null;
+      if (!imageUrl && isOnline) {
+        try {
+          const blobUrl = await mobileApi.fetchDocumentBlobUrl(doc.id);
+          imageUrl = blobUrl;
+          setTicketDocUrls((prev) => ({ ...prev, [doc.id]: blobUrl }));
+        } catch {
+          showToast('Bild konnte nicht geladen werden.', 'error');
+          return;
+        }
+      }
+      setPreviewItem({ kind: 'doc', doc, imageUrl });
+      return;
+    }
+
+    if (!isOnline) {
+      showToast('Dokumente können nur online geöffnet werden.', 'info');
+      return;
+    }
+    try {
+      const blobUrl = await mobileApi.fetchDocumentBlobUrl(doc.id);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    } catch {
+      showToast('Dokument konnte nicht geöffnet werden.', 'error');
+    }
+  };
+
+  const handleDeleteTicketDoc = async (doc: DocumentDetail) => {
+    if (!isOnline) {
+      showToast('Bilder können nur bei aktiver Serververbindung gelöscht werden.', 'error');
+      setDeleteDocTarget(null);
+      return;
+    }
+
+    setDeletingDocId(doc.id);
+    try {
+      await mobileApi.deleteDocument(doc.id);
+      setTicketDocs((prev) => prev.filter((item) => item.id !== doc.id));
+      setTicketDocUrls((prev) => {
+        const next = { ...prev };
+        revokeIfBlobUrl(next[doc.id]);
+        delete next[doc.id];
+        return next;
+      });
+      setPreviewItem((prev) =>
+        prev?.kind === 'doc' && prev.doc.id === doc.id ? null : prev
+      );
+      setDeleteDocTarget(null);
+      showToast('Bild gelöscht.', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Bild konnte nicht gelöscht werden.',
+        'error'
+      );
+    } finally {
+      setDeletingDocId(null);
     }
   };
 
@@ -742,14 +843,33 @@ export function TicketsPage() {
                 {tPhotos.length > 0 && (
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     {tPhotos.map((p, idx) => (
-                      <div key={idx} className="relative overflow-hidden rounded-lg border border-slate-200">
-                        {p.previewUrl && <img src={p.previewUrl} alt="" className="h-20 w-full object-cover" />}
+                      <div key={idx} className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewItem({ kind: 'pending', source: 'new', index: idx, file: p })}
+                          aria-label={`Bild öffnen: ${p.fileName}`}
+                          className="block w-full text-left focus-visible:outline-2 focus-visible:outline-emerald-700"
+                        >
+                          {p.previewUrl ? (
+                            <img src={p.previewUrl} alt={p.fileName} className="h-20 w-full object-cover" />
+                          ) : (
+                            <div className="flex h-20 items-center justify-center p-1 text-center text-[10px] text-slate-500">
+                              {p.fileName}
+                            </div>
+                          )}
+                          {p.capturedDate && (
+                            <div className="truncate bg-slate-50 px-1.5 py-0.5 text-center text-[10px] font-medium text-slate-600">
+                              {formatDateDe(p.capturedDate)}
+                            </div>
+                          )}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setTPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                          className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"
+                          aria-label={`Foto entfernen: ${p.fileName}`}
+                          className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     ))}
@@ -866,24 +986,85 @@ export function TicketsPage() {
                   {ticketDocs.map((doc) => (
                     <div
                       key={doc.id}
-                      className="overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
+                      className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
                     >
-                      {ticketDocUrls[doc.id] ? (
-                        <img
-                          src={ticketDocUrls[doc.id]}
-                          alt={doc.title}
-                          className="h-20 w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-20 items-center justify-center p-1 text-center text-[10px] text-slate-500">
-                          {doc.originalFilename}
-                        </div>
-                      )}
-                      {doc.documentDate && (
-                        <div className="truncate bg-slate-50 px-1.5 py-0.5 text-center text-[10px] font-medium text-slate-600">
-                          {formatDateDe(doc.documentDate)}
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => void openDocPreview(doc)}
+                        aria-label={`Bild öffnen: ${doc.title}`}
+                        className="block w-full text-left focus-visible:outline-2 focus-visible:outline-emerald-700"
+                      >
+                        {ticketDocUrls[doc.id] ? (
+                          <img
+                            src={ticketDocUrls[doc.id]}
+                            alt={doc.title}
+                            className="h-20 w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-20 items-center justify-center p-1 text-center text-[10px] text-slate-500">
+                            {doc.originalFilename}
+                          </div>
+                        )}
+                        {doc.documentDate && (
+                          <div className="truncate bg-slate-50 px-1.5 py-0.5 text-center text-[10px] font-medium text-slate-600">
+                            {formatDateDe(doc.documentDate)}
+                          </div>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteDocTarget(doc)}
+                        disabled={!isOnline || deletingDocId === doc.id}
+                        aria-label={`Bild entfernen: ${doc.title}`}
+                        className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {detailPhotos.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {detailPhotos.map((p, idx) => (
+                    <div
+                      key={`${p.fileName}-${idx}`}
+                      className="relative overflow-hidden rounded-lg border border-emerald-200 bg-slate-100"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewItem({ kind: 'pending', source: 'detail', index: idx, file: p })
+                        }
+                        aria-label={`Bild öffnen: ${p.fileName}`}
+                        className="block w-full text-left focus-visible:outline-2 focus-visible:outline-emerald-700"
+                      >
+                        {p.previewUrl ? (
+                          <img
+                            src={p.previewUrl}
+                            alt={p.fileName}
+                            className="h-20 w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-20 items-center justify-center p-1 text-center text-[10px] text-slate-500">
+                            {p.fileName}
+                          </div>
+                        )}
+                        {p.capturedDate && (
+                          <div className="truncate bg-slate-50 px-1.5 py-0.5 text-center text-[10px] font-medium text-slate-600">
+                            {formatDateDe(p.capturedDate)}
+                          </div>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDetailPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={`Foto entfernen: ${p.fileName}`}
+                        className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -987,6 +1168,132 @@ export function TicketsPage() {
                 {savingEvent ? 'Wird gespeichert…' : 'Termin speichern'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox: Bildvorschau */}
+      {previewItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewItem.kind === 'doc' ? previewItem.doc.title : previewItem.file.fileName}
+          className="fixed inset-0 z-[60] flex flex-col bg-black/95 text-white"
+        >
+          <div className="safe-top flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">
+                {previewItem.kind === 'doc' ? previewItem.doc.title : previewItem.file.fileName}
+              </p>
+              {previewItem.kind === 'doc' && previewItem.doc.documentDate && (
+                <p className="text-xs text-white/75">
+                  Aufgenommen am {formatDateDe(previewItem.doc.documentDate)}
+                </p>
+              )}
+              {previewItem.kind === 'pending' && previewItem.file.capturedDate && (
+                <p className="text-xs text-white/75">
+                  Aufgenommen am {formatDateDe(previewItem.file.capturedDate)}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewItem(null)}
+              aria-label="Vorschau schließen"
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full bg-white/10 text-white"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex flex-1 items-center justify-center overflow-auto p-4">
+            {previewItem.kind === 'doc' ? (
+              previewItem.imageUrl ? (
+                <img
+                  src={previewItem.imageUrl}
+                  alt={previewItem.doc.title}
+                  className="max-h-[75vh] max-w-full rounded-lg object-contain"
+                />
+              ) : (
+                <p className="text-sm text-white/75">Vorschau nicht verfügbar.</p>
+              )
+            ) : previewItem.file.previewUrl ? (
+              <img
+                src={previewItem.file.previewUrl}
+                alt={previewItem.file.fileName}
+                className="max-h-[75vh] max-w-full rounded-lg object-contain"
+              />
+            ) : (
+              <p className="text-sm text-white/75">Vorschau nicht verfügbar.</p>
+            )}
+          </div>
+
+          <div className="safe-bottom flex justify-end gap-2 border-t border-white/10 px-4 py-3">
+            {previewItem.kind === 'doc' ? (
+              <button
+                type="button"
+                disabled={!isOnline || deletingDocId === previewItem.doc.id}
+                onClick={() => setDeleteDocTarget(previewItem.doc)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Bild löschen
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewItem;
+                  if (target.source === 'new') {
+                    setTPhotos((prev) => prev.filter((_, i) => i !== target.index));
+                  } else {
+                    setDetailPhotos((prev) => prev.filter((_, i) => i !== target.index));
+                  }
+                  setPreviewItem(null);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Entfernen
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Bestätigung: Bild löschen */}
+      {deleteDocTarget && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-doc-title"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <h3 id="delete-doc-title" className="text-base font-semibold text-slate-900">
+              Bild löschen?
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Möchten Sie „{deleteDocTarget.title}“ endgültig löschen?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingDocId === deleteDocTarget.id}
+                onClick={() => setDeleteDocTarget(null)}
+                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                disabled={deletingDocId === deleteDocTarget.id}
+                onClick={() => void handleDeleteTicketDoc(deleteDocTarget)}
+                className="min-h-[42px] rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {deletingDocId === deleteDocTarget.id ? 'Wird gelöscht…' : 'Löschen'}
+              </button>
+            </div>
           </div>
         </div>
       )}
