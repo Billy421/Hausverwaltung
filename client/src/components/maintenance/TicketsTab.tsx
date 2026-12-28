@@ -1,15 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Calendar,
   CheckCircle2,
   Clock,
+  Download,
+  Eye,
+  FileText,
+  ImagePlus,
   Pencil,
   Phone,
   Plus,
   Search,
   Trash2,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -18,8 +24,10 @@ import {
   MAINTENANCE_STATUS_LABELS,
   formatCents,
   formatDateDe,
+  formatFileSize,
   todayIsoDate,
   type CreateMaintenanceTicketInput,
+  type DocumentDetail,
   type MaintenanceCategory,
   type MaintenancePriority,
   type MaintenanceStatus,
@@ -32,10 +40,37 @@ import { Modal } from '../ui/Modal';
 import { MaintenancePriorityBadge, MaintenanceStatusBadge } from '../ui/StatusBadge';
 import { useToast } from '../ui/ToastProvider';
 import { api } from '../../lib/api';
+import {
+  extractImageCaptureDate,
+  isPreviewableMimeType,
+  MAX_DOCUMENT_BYTES,
+  readFileAsBase64,
+} from '../../lib/fileUpload';
 
 const CATEGORIES = Object.keys(MAINTENANCE_CATEGORY_LABELS) as MaintenanceCategory[];
 const PRIORITIES = Object.keys(MAINTENANCE_PRIORITY_LABELS) as MaintenancePriority[];
 const STATUSES = Object.keys(MAINTENANCE_STATUS_LABELS) as MaintenanceStatus[];
+
+function isImageMimeType(mimeType: string): boolean {
+  return mimeType.toLowerCase().startsWith('image/');
+}
+
+function buildDocumentTitle(fileName: string, fallbackTitle: string): string {
+  return fileName.replace(/\.[^.]+$/, '').trim() || fallbackTitle;
+}
+
+interface PendingTicketFile {
+  id: string;
+  file: File;
+  previewUrl: string | null;
+  captureDate: string | null;
+}
+
+function revokePreviewUrl(url: string | null): void {
+  if (url && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url);
+  }
+}
 
 interface TicketFormState {
   title: string;
@@ -95,6 +130,44 @@ export function TicketsTab() {
   const [editing, setEditing] = useState<MaintenanceTicketDetail | null>(null);
   const [form, setForm] = useState<TicketFormState>(() => makeEmptyForm(initialContactId));
   const [deleteTarget, setDeleteTarget] = useState<MaintenanceTicketDetail | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<PendingTicketFile[]>([]);
+  const pendingFilesRef = useRef<PendingTicketFile[]>([]);
+  const [uploadingDocs, setUploadingDocs] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<DocumentDetail | null>(null);
+  const [deleteDocTarget, setDeleteDocTarget] = useState<DocumentDetail | null>(null);
+  const fileInputId = useId();
+  const fileHintId = useId();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    pendingFilesRef.current = pendingFiles;
+  }, [pendingFiles]);
+
+  useEffect(() => {
+    return () => {
+      for (const pf of pendingFilesRef.current) {
+        revokePreviewUrl(pf.previewUrl);
+      }
+    };
+  }, []);
+
+  const clearPendingFiles = () => {
+    for (const pf of pendingFilesRef.current) {
+      revokePreviewUrl(pf.previewUrl);
+    }
+    setPendingFiles([]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditing(null);
+    setPreviewDoc(null);
+    setDeleteDocTarget(null);
+    clearPendingFiles();
+  };
 
   useEffect(() => {
     if (shouldOpenNew) {
@@ -196,22 +269,156 @@ export function TicketsTab() {
   });
 
   const saveMutation = useMutation({
-    mutationFn: (payload: CreateMaintenanceTicketInput) =>
-      editing
-        ? api.updateMaintenanceTicket(editing.id, payload)
-        : api.createMaintenanceTicket(payload),
-    onSuccess: () => {
+    mutationFn: async (payload: CreateMaintenanceTicketInput) => {
+      const wasEditing = Boolean(editing);
+      const saved = editing
+        ? await api.updateMaintenanceTicket(editing.id, payload)
+        : await api.createMaintenanceTicket(payload);
+
+      const queue = [...pendingFiles];
+      const failedFiles: PendingTicketFile[] = [];
+      let firstError: string | null = null;
+
+      if (queue.length > 0) {
+        for (const item of queue) {
+          try {
+            const contentBase64 = await readFileAsBase64(item.file);
+            await api.uploadDocument({
+              title: buildDocumentTitle(item.file.name, saved.title),
+              category: 'maintenance',
+              fileName: item.file.name,
+              mimeType: item.file.type || 'application/octet-stream',
+              contentBase64,
+              documentDate: item.captureDate ?? (saved.reportedDate || todayIsoDate()),
+              maintenanceTicketId: saved.id,
+              unitId: saved.unitId,
+            });
+            revokePreviewUrl(item.previewUrl);
+          } catch (err) {
+            failedFiles.push(item);
+            if (!firstError) {
+              firstError =
+                err instanceof Error ? err.message : 'Upload fehlgeschlagen.';
+            }
+          }
+        }
+      }
+
+      return { saved, failedFiles, firstError, wasEditing };
+    },
+    onSuccess: ({ saved, failedFiles, firstError, wasEditing }) => {
       queryClient.invalidateQueries({ queryKey: ['maintenance-tickets'] });
       queryClient.invalidateQueries({ queryKey: ['contacts'] });
       queryClient.invalidateQueries({ queryKey: ['calendar-timeline'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      setModalOpen(false);
-      showSuccess(editing ? 'Ticket aktualisiert.' : 'Reparatur-Ticket angelegt.');
+      queryClient.invalidateQueries({ queryKey: ['documents'] });
+      if (failedFiles.length > 0) {
+        setEditing(saved);
+        setPendingFiles(failedFiles);
+        showError(
+          `Ticket gespeichert, aber ${failedFiles.length} Datei(en) konnten nicht hochgeladen werden: ${firstError}`
+        );
+      } else {
+        closeModal();
+        showSuccess(wasEditing ? 'Ticket aktualisiert.' : 'Reparatur-Ticket angelegt.');
+      }
     },
     onError: (err) => {
       showError(err instanceof Error ? err.message : 'Speichern fehlgeschlagen.');
     },
   });
+
+  const handleFileSelection = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (selected.length === 0) return;
+
+    const validFiles: File[] = [];
+    const invalidMessages: string[] = [];
+
+    for (const file of selected) {
+      if (file.size === 0) {
+        invalidMessages.push(`„${file.name}“ ist leer.`);
+      } else if (file.size > MAX_DOCUMENT_BYTES) {
+        invalidMessages.push(`„${file.name}“ überschreitet 15 MB.`);
+      } else {
+        validFiles.push(file);
+      }
+    }
+
+    if (invalidMessages.length > 0) {
+      showError(invalidMessages.join(' '));
+    }
+    if (validFiles.length === 0) return;
+
+    if (editing) {
+      setUploadingDocs(true);
+      let uploadedCount = 0;
+      const uploadErrors: string[] = [];
+      try {
+        for (const file of validFiles) {
+          try {
+            const [contentBase64, captureDate] = await Promise.all([
+              readFileAsBase64(file),
+              extractImageCaptureDate(file),
+            ]);
+            await api.uploadDocument({
+              title: buildDocumentTitle(file.name, editing.title),
+              category: 'maintenance',
+              fileName: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              contentBase64,
+              documentDate: captureDate ?? todayIsoDate(),
+              maintenanceTicketId: editing.id,
+              unitId: form.unitId ? Number(form.unitId) : editing.unitId,
+            });
+            uploadedCount += 1;
+          } catch (err) {
+            const msg =
+              err instanceof Error ? err.message : 'Upload fehlgeschlagen.';
+            uploadErrors.push(`„${file.name}“: ${msg}`);
+          }
+        }
+      } finally {
+        setUploadingDocs(false);
+        queryClient.invalidateQueries({ queryKey: ['documents'] });
+      }
+
+      if (uploadedCount > 0) {
+        showSuccess(
+          uploadedCount === 1
+            ? '1 Datei hochgeladen und verknüpft.'
+            : `${uploadedCount} Dateien hochgeladen und verknüpft.`
+        );
+      }
+      if (uploadErrors.length > 0) {
+        showError(uploadErrors.join(' '));
+      }
+    } else {
+      const additions: PendingTicketFile[] = await Promise.all(
+        validFiles.map(async (file, idx) => ({
+          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+          previewUrl:
+            isImageMimeType(file.type) && typeof URL.createObjectURL === 'function'
+              ? URL.createObjectURL(file)
+              : null,
+          captureDate: await extractImageCaptureDate(file),
+        }))
+      );
+      setPendingFiles((prev) => [...prev, ...additions]);
+    }
+  };
+
+  const removePendingFile = (id: string) => {
+    setPendingFiles((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) {
+        revokePreviewUrl(target.previewUrl);
+      }
+      return prev.filter((item) => item.id !== id);
+    });
+  };
 
   const quickStatusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: MaintenanceStatus }) =>
@@ -235,6 +442,7 @@ export function TicketsTab() {
       queryClient.invalidateQueries({ queryKey: ['contacts'] });
       queryClient.invalidateQueries({ queryKey: ['calendar-timeline'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['documents'] });
       setDeleteTarget(null);
       showSuccess('Reparatur-Ticket gelöscht.');
     },
@@ -244,13 +452,28 @@ export function TicketsTab() {
     },
   });
 
+  const deleteDocMutation = useMutation({
+    mutationFn: (id: number) => api.deleteDocument(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['documents'] });
+      setDeleteDocTarget(null);
+      showSuccess('Dokument gelöscht.');
+    },
+    onError: (err) => {
+      setDeleteDocTarget(null);
+      showError(err instanceof Error ? err.message : 'Löschen fehlgeschlagen.');
+    },
+  });
+
   const openCreate = () => {
+    clearPendingFiles();
     setEditing(null);
     setForm(makeEmptyForm(contactFilter));
     setModalOpen(true);
   };
 
   const openEdit = (t: MaintenanceTicketDetail) => {
+    clearPendingFiles();
     setEditing(t);
     setForm({
       title: t.title,
@@ -600,7 +823,10 @@ export function TicketsTab() {
       {/* Create / Edit Modal */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          if (previewDoc || deleteDocTarget) return;
+          closeModal();
+        }}
         title={editing ? 'Reparatur-Ticket bearbeiten' : 'Neues Reparatur-Ticket'}
         maxWidthClass="max-w-3xl"
       >
@@ -809,40 +1035,199 @@ export function TicketsTab() {
             />
           </div>
 
-          {editing && ticketDocuments.length > 0 && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <p className="mb-2 text-xs font-semibold text-slate-700">
-                Verknüpfte Schadensfotos &amp; Dokumente ({ticketDocuments.length})
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div>
+              <label
+                htmlFor={fileInputId}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+              >
+                <ImagePlus className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                Schadensfotos &amp; Dokumente
+                {editing && ticketDocuments.length > 0 ? ` (${ticketDocuments.length})` : ''}
+              </label>
+              <p id={fileHintId} className="mt-1 text-xs text-slate-500">
+                Bilder (JPG, PNG, WebP, GIF) oder PDF, max. 15 MB pro Datei.{' '}
+                {editing
+                  ? 'Ausgewählte Dateien werden direkt hochgeladen.'
+                  : 'Ausgewählte Dateien werden beim Speichern des Tickets hochgeladen.'}
               </p>
-              <ul className="space-y-1.5">
-                {ticketDocuments.map((doc) => (
-                  <li key={doc.id} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate text-slate-700">{doc.title}</span>
-                    <a
-                      href={api.getDocumentFileUrl(doc.id)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="shrink-0 font-medium text-emerald-700 hover:underline"
-                    >
-                      Öffnen
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <input
+                id={fileInputId}
+                ref={fileInputRef}
+                name="ticketFiles"
+                type="file"
+                multiple
+                accept="image/*,.pdf"
+                aria-describedby={fileHintId}
+                disabled={uploadingDocs || saveMutation.isPending}
+                onChange={handleFileSelection}
+                className="mt-2 block w-full cursor-pointer text-xs text-slate-600 file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-slate-300 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200 disabled:opacity-50"
+              />
             </div>
-          )}
+
+            {uploadingDocs && (
+              <p role="status" className="text-xs font-medium text-emerald-700">
+                Dateien werden hochgeladen…
+              </p>
+            )}
+
+            {pendingFiles.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  Zum Upload vorgemerkt ({pendingFiles.length})
+                </p>
+                <ul className="space-y-1.5">
+                  {pendingFiles.map((pf) => (
+                    <li
+                      key={pf.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {pf.previewUrl ? (
+                          <img
+                            src={pf.previewUrl}
+                            alt={pf.file.name}
+                            className="h-10 w-10 shrink-0 rounded border border-slate-200 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-100 text-slate-500">
+                            <FileText className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-slate-800">
+                            {pf.file.name}
+                          </p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            {pf.captureDate && (
+                              <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                Aufgenommen am {formatDateDe(pf.captureDate)}
+                              </span>
+                            )}
+                            <span>{formatFileSize(pf.file.size)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removePendingFile(pf.id)}
+                        aria-label={`Vorgemerkte Datei entfernen: ${pf.file.name}`}
+                        title="Entfernen"
+                        className="shrink-0 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {editing &&
+              (ticketDocuments.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Noch keine Bilder oder Dokumente mit diesem Ticket verknüpft.
+                </p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {ticketDocuments.map((doc) => {
+                    const isImage = isImageMimeType(doc.mimeType);
+                    const canPreview = isPreviewableMimeType(doc.mimeType);
+                    return (
+                      <li
+                        key={doc.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {isImage ? (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDoc(doc)}
+                              aria-label={`Vorschau öffnen: ${doc.title}`}
+                              className="shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                            >
+                              <img
+                                src={api.getDocumentFileUrl(doc.id, false)}
+                                alt={doc.title}
+                                className="h-12 w-12 shrink-0 rounded border border-slate-200 object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-100 text-slate-500">
+                              <FileText className="h-5 w-5" aria-hidden="true" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium text-slate-800">
+                              {doc.title}
+                            </p>
+                            {doc.documentDate && (
+                              <p
+                                className={`mt-0.5 inline-flex items-center gap-1 text-[11px] ${
+                                  isImage ? 'font-medium text-slate-600' : 'text-slate-500'
+                                }`}
+                              >
+                                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                {isImage
+                                  ? `Aufgenommen am ${formatDateDe(doc.documentDate)}`
+                                  : `Datum: ${formatDateDe(doc.documentDate)}`}
+                              </p>
+                            )}
+                            <p className="truncate text-[11px] text-slate-500">
+                              {doc.originalFilename} · {formatFileSize(doc.fileSizeBytes)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          {canPreview && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDoc(doc)}
+                              aria-label={`Vorschau: ${doc.title}`}
+                              title="Vorschau"
+                              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-emerald-700"
+                            >
+                              <Eye className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
+                          <a
+                            href={api.getDocumentFileUrl(doc.id, true)}
+                            aria-label={`Herunterladen: ${doc.title}`}
+                            title="Herunterladen"
+                            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          >
+                            <Download className="h-4 w-4" aria-hidden="true" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteDocTarget(doc)}
+                            aria-label={`Dokument löschen: ${doc.title}`}
+                            title="Löschen"
+                            className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
+          </div>
 
           <div className="flex justify-end gap-3 border-t border-slate-200 pt-4">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
+              onClick={closeModal}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Abbrechen
             </button>
             <button
               type="submit"
-              disabled={saveMutation.isPending}
+              disabled={saveMutation.isPending || uploadingDocs}
               className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               {saveMutation.isPending ? 'Speichern…' : 'Speichern'}
@@ -850,6 +1235,59 @@ export function TicketsTab() {
           </div>
         </form>
       </Modal>
+
+      <Modal
+        open={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+        title={previewDoc ? `${previewDoc.title} (${previewDoc.originalFilename})` : 'Vorschau'}
+        subtitle={
+          previewDoc?.documentDate
+            ? `${
+                isImageMimeType(previewDoc.mimeType) ? 'Aufgenommen am' : 'Datum:'
+              } ${formatDateDe(previewDoc.documentDate)}`
+            : undefined
+        }
+        maxWidthClass="max-w-4xl"
+      >
+        {previewDoc && (
+          <div className="space-y-4">
+            {previewDoc.mimeType.toLowerCase() === 'application/pdf' ? (
+              <iframe
+                src={api.getDocumentFileUrl(previewDoc.id, false)}
+                title={previewDoc.title}
+                className="h-[70vh] w-full rounded-lg border border-slate-200"
+              />
+            ) : (
+              <div className="flex max-h-[70vh] items-center justify-center overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
+                <img
+                  src={api.getDocumentFileUrl(previewDoc.id, false)}
+                  alt={previewDoc.title}
+                  className="max-h-[65vh] max-w-full rounded object-contain"
+                />
+              </div>
+            )}
+            <div className="flex justify-end">
+              <a
+                href={api.getDocumentFileUrl(previewDoc.id, true)}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Herunterladen
+              </a>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteDocTarget)}
+        onClose={() => setDeleteDocTarget(null)}
+        onConfirm={() => deleteDocTarget && deleteDocMutation.mutate(deleteDocTarget.id)}
+        title="Dokument löschen"
+        message={`Möchten Sie "${deleteDocTarget?.title ?? ''}" endgültig löschen? Die Datei wird ebenfalls vom Datenträger entfernt.`}
+        confirmLabel="Löschen"
+        isLoading={deleteDocMutation.isPending}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

@@ -124,6 +124,10 @@
     background-color: var(--surface-card);
   }
 
+  .file\:bg-white:not([class*="dark:file:bg-"])::file-selector-button {
+    background-color: var(--surface-card);
+  }
+
   .text-emerald-600,
   .text-emerald-700,
   .hover\:text-emerald-700:hover,

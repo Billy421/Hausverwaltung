@@ -1,5 +1,6 @@
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
+import { extractImageCaptureDateFromBytes, todayIsoDate } from '@hausverwaltung/shared';
 
 export interface PickedMediaFile {
   fileName: string;
@@ -7,6 +8,21 @@ export interface PickedMediaFile {
   contentBase64: string;
   previewUrl: string;
   sizeBytes: number;
+  capturedDate?: string | null;
+}
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  try {
+    const clean = base64.replace(/^data:[^;]+;base64,/i, '');
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return new Uint8Array();
+  }
 }
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -88,6 +104,11 @@ export async function fileToPickedMedia(file: File): Promise<PickedMediaFile> {
   const isImage = file.type.startsWith('image/');
 
   if (isImage) {
+    const originalBytes = base64ToUint8Array(stripDataUrlPrefix(rawDataUrl));
+    const capturedDate = extractImageCaptureDateFromBytes(originalBytes, {
+      fileName: file.name,
+      lastModified: file.lastModified,
+    });
     const compressed = await compressImageDataUrl(rawDataUrl);
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'foto';
     return {
@@ -96,6 +117,7 @@ export async function fileToPickedMedia(file: File): Promise<PickedMediaFile> {
       contentBase64: compressed.base64,
       previewUrl: compressed.dataUrl,
       sizeBytes: estimateBase64Bytes(compressed.base64),
+      capturedDate,
     };
   }
 
@@ -157,6 +179,10 @@ export async function capturePhoto(source: 'camera' | 'gallery'): Promise<Picked
       if (!photo.base64String) return null;
       const mimeType = photo.format === 'png' ? 'image/png' : 'image/jpeg';
       const rawDataUrl = `data:${mimeType};base64,${photo.base64String}`;
+      const originalBytes = base64ToUint8Array(photo.base64String);
+      const capturedDate =
+        extractImageCaptureDateFromBytes(originalBytes) ??
+        (source === 'camera' ? todayIsoDate() : null);
       const compressed = await compressImageDataUrl(rawDataUrl);
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       return {
@@ -165,6 +191,7 @@ export async function capturePhoto(source: 'camera' | 'gallery'): Promise<Picked
         contentBase64: compressed.base64,
         previewUrl: compressed.dataUrl,
         sizeBytes: estimateBase64Bytes(compressed.base64),
+        capturedDate,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message.toLowerCase() : '';

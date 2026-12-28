@@ -142,8 +142,14 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       'anleitung',
       'bedienungsanleitung',
       'einzugspaket',
+      'reparatur-ticket',
+      'ticket',
+      'schadensfoto',
+      'aufnahmedatum',
+      'bilder',
+      'fotos',
     ],
-    lastUpdated: '2026-12-23',
+    lastUpdated: '2026-12-28',
     sections: [
       {
         id: 'ausgaben-tab',
@@ -188,6 +194,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
         heading: 'Tab „Belege & Dokumente“',
         paragraphs: [
           'Die zentrale Dokumentenablage speichert alle hochgeladenen Rechnungen, Bescheide, Verträge, Objektdokumente und archivierten PDF-Auswertungen (z. B. archivierte Anlage-V-Berichte). Alle Dateien liegen unverändert im Ordner data/documents/.',
+          'Hochgeladene Dokumente und Bilder lassen sich außerdem direkt einem Reparatur-Ticket zuordnen und in der Filterleiste nach Ticket filtern. Bei Bild-Uploads wird das ursprüngliche Aufnahmedatum automatisch erkannt und als Dokumentdatum vorbelegt. Verknüpfte Dateien erscheinen automatisch auch im Bearbeitungsdialog des jeweiligen Tickets.',
           'Für Einzugsunterlagen stehen die eigenen Kategorien „Energieausweis“, „Hausordnung“ und „Merkblatt / Anleitung“ zur Verfügung. Werden sie ohne Zuordnung zu einer einzelnen Einheit oder einem Vertrag gespeichert, gelten sie für das gesamte Objekt und fließen automatisch in jedes Einzugspaket (ZIP) ein.',
         ],
       },

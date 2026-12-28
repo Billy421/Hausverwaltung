@@ -24,16 +24,23 @@ import { Modal } from '../ui/Modal';
 import { DocumentCategoryBadge } from '../ui/StatusBadge';
 import { useToast } from '../ui/ToastProvider';
 import { api } from '../../lib/api';
-import { isPreviewableMimeType, readFileAsBase64 } from '../../lib/fileUpload';
+import {
+  extractImageCaptureDate,
+  isPreviewableMimeType,
+  readFileAsBase64,
+} from '../../lib/fileUpload';
 
 export function DocumentsTab() {
   const queryClient = useQueryClient();
   const { showSuccess, showError } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const autoOpenedFromQueryRef = useRef(false);
+  const documentDateTouchedRef = useRef(false);
+  const filePickSeqRef = useRef(0);
 
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [unitFilter, setUnitFilter] = useState<string>('');
+  const [ticketFilter, setTicketFilter] = useState<string>('');
   const [search, setSearch] = useState('');
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -45,18 +52,21 @@ export function DocumentsTab() {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<DocumentCategory>('invoice');
   const [documentDate, setDocumentDate] = useState(todayIsoDate());
+  const [autoDetectedCaptureDate, setAutoDetectedCaptureDate] = useState(false);
   const [unitId, setUnitId] = useState('');
   const [expenseId, setExpenseId] = useState('');
   const [leaseId, setLeaseId] = useState('');
   const [tenantId, setTenantId] = useState('');
+  const [maintenanceTicketId, setMaintenanceTicketId] = useState('');
   const [notes, setNotes] = useState('');
 
   const { data: documents = [], isLoading } = useQuery({
-    queryKey: ['documents', { categoryFilter, unitFilter, search }],
+    queryKey: ['documents', { categoryFilter, unitFilter, ticketFilter, search }],
     queryFn: () =>
       api.listDocuments({
         category: (categoryFilter as DocumentCategory) || undefined,
         unitId: unitFilter ? Number(unitFilter) : undefined,
+        maintenanceTicketId: ticketFilter ? Number(ticketFilter) : undefined,
         search: search.trim() || undefined,
       }),
   });
@@ -82,6 +92,11 @@ export function DocumentsTab() {
     queryFn: () => api.listTenants(),
   });
 
+  const { data: maintenanceTickets = [] } = useQuery({
+    queryKey: ['maintenance-tickets'],
+    queryFn: () => api.listMaintenanceTickets(),
+  });
+
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['documents'] });
     queryClient.invalidateQueries({ queryKey: ['expenses'] });
@@ -102,6 +117,7 @@ export function DocumentsTab() {
         expenseId: expenseId ? Number(expenseId) : null,
         leaseId: leaseId ? Number(leaseId) : null,
         tenantId: tenantId ? Number(tenantId) : null,
+        maintenanceTicketId: maintenanceTicketId ? Number(maintenanceTicketId) : null,
         notes: notes.trim() || null,
       });
     },
@@ -126,6 +142,7 @@ export function DocumentsTab() {
         expenseId: expenseId ? Number(expenseId) : null,
         leaseId: leaseId ? Number(leaseId) : null,
         tenantId: tenantId ? Number(tenantId) : null,
+        maintenanceTicketId: maintenanceTicketId ? Number(maintenanceTicketId) : null,
         notes: notes.trim() || null,
       });
     },
@@ -155,7 +172,10 @@ export function DocumentsTab() {
     category?: DocumentCategory;
     leaseId?: string;
     unitId?: string;
+    maintenanceTicketId?: string;
   }) => {
+    documentDateTouchedRef.current = false;
+    setAutoDetectedCaptureDate(false);
     setEditingDoc(null);
     setSelectedFile(null);
     setTitle('');
@@ -165,6 +185,7 @@ export function DocumentsTab() {
     setExpenseId('');
     setLeaseId(overrides?.leaseId ?? '');
     setTenantId('');
+    setMaintenanceTicketId(overrides?.maintenanceTicketId ?? '');
     setNotes('');
     setUploadOpen(true);
   };
@@ -178,16 +199,20 @@ export function DocumentsTab() {
       category: rawCat,
       leaseId: searchParams.get('leaseId') ?? '',
       unitId: searchParams.get('unitId') ?? '',
+      maintenanceTicketId: searchParams.get('maintenanceTicketId') ?? '',
     });
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('uploadCategory');
     nextParams.delete('leaseId');
     nextParams.delete('unitId');
+    nextParams.delete('maintenanceTicketId');
     setSearchParams(nextParams, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
   const openEditModal = (doc: DocumentDetail) => {
+    documentDateTouchedRef.current = false;
+    setAutoDetectedCaptureDate(false);
     setEditingDoc(doc);
     setTitle(doc.title);
     setCategory(doc.category);
@@ -196,6 +221,7 @@ export function DocumentsTab() {
     setExpenseId(doc.expenseId ? String(doc.expenseId) : '');
     setLeaseId(doc.leaseId ? String(doc.leaseId) : '');
     setTenantId(doc.tenantId ? String(doc.tenantId) : '');
+    setMaintenanceTicketId(doc.maintenanceTicketId ? String(doc.maintenanceTicketId) : '');
     setNotes(doc.notes ?? '');
   };
 
@@ -235,6 +261,21 @@ export function DocumentsTab() {
             {units.map((u) => (
               <option key={u.id} value={String(u.id)}>
                 {u.code} · {u.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Nach Reparatur-Ticket filtern"
+            value={ticketFilter}
+            onChange={(e) => setTicketFilter(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
+          >
+            <option value="">Alle Tickets</option>
+            {maintenanceTickets.map((t) => (
+              <option key={t.id} value={String(t.id)}>
+                {t.unitCode ? `${t.unitCode} · ` : ''}
+                {t.title}
               </option>
             ))}
           </select>
@@ -327,10 +368,18 @@ export function DocumentsTab() {
                             {doc.tenantName}
                           </span>
                         )}
+                        {doc.maintenanceTicketTitle && (
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
+                            Ticket: {doc.maintenanceTicketTitle}
+                          </span>
+                        )}
                         {!doc.unitCode &&
                           !doc.expenseTitle &&
                           !doc.leaseLabel &&
-                          !doc.tenantName && <span className="text-slate-400">Allgemein</span>}
+                          !doc.tenantName &&
+                          !doc.maintenanceTicketTitle && (
+                            <span className="text-slate-400">Allgemein</span>
+                          )}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-700">
@@ -404,9 +453,23 @@ export function DocumentsTab() {
                 type="file"
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
+                  const seq = ++filePickSeqRef.current;
                   setSelectedFile(f);
+                  setAutoDetectedCaptureDate(false);
                   if (f && !title) {
                     setTitle(f.name.replace(/\.[^.]+$/, ''));
+                  }
+                  if (f) {
+                    void extractImageCaptureDate(f).then((detected) => {
+                      if (
+                        seq === filePickSeqRef.current &&
+                        detected &&
+                        !documentDateTouchedRef.current
+                      ) {
+                        setDocumentDate(detected);
+                        setAutoDetectedCaptureDate(true);
+                      }
+                    });
                   }
                 }}
                 className="mt-1 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200"
@@ -456,9 +519,18 @@ export function DocumentsTab() {
               <input
                 type="date"
                 value={documentDate}
-                onChange={(e) => setDocumentDate(e.target.value)}
+                onChange={(e) => {
+                  documentDateTouchedRef.current = true;
+                  setAutoDetectedCaptureDate(false);
+                  setDocumentDate(e.target.value);
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {autoDetectedCaptureDate && (
+                <p className="mt-1 text-[11px] text-emerald-700">
+                  Aufnahmedatum automatisch aus dem Bild übernommen.
+                </p>
+              )}
             </div>
 
             <div>
@@ -526,6 +598,30 @@ export function DocumentsTab() {
                 ))}
               </select>
             </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="doc-maintenance-ticket"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Reparatur-Ticket (optional)
+              </label>
+              <select
+                id="doc-maintenance-ticket"
+                name="maintenanceTicketId"
+                value={maintenanceTicketId}
+                onChange={(e) => setMaintenanceTicketId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">— Keines —</option>
+                {maintenanceTickets.map((t) => (
+                  <option key={t.id} value={String(t.id)}>
+                    {t.unitCode ? `${t.unitCode} · ` : ''}
+                    {t.title} ({formatDateDe(t.reportedDate)})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div>
@@ -565,6 +661,15 @@ export function DocumentsTab() {
         open={Boolean(previewDoc)}
         onClose={() => setPreviewDoc(null)}
         title={previewDoc ? `${previewDoc.title} (${previewDoc.originalFilename})` : 'Vorschau'}
+        subtitle={
+          previewDoc?.documentDate
+            ? `${
+                previewDoc.mimeType.toLowerCase().startsWith('image/')
+                  ? 'Aufgenommen am'
+                  : 'Datum:'
+              } ${formatDateDe(previewDoc.documentDate)}`
+            : undefined
+        }
         maxWidthClass="max-w-4xl"
       >
         {previewDoc && (

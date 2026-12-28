@@ -215,7 +215,7 @@ export function TicketsPage() {
       mimeType: p.mimeType,
       contentBase64: p.contentBase64,
       title: `${trimmedTitle} – Foto ${idx + 1}`,
-      documentDate: ticketInput.reportedDate,
+      documentDate: p.capturedDate ?? ticketInput.reportedDate,
     }));
 
     setSavingTicket(true);
@@ -322,7 +322,7 @@ export function TicketsPage() {
       mimeType: p.mimeType,
       contentBase64: p.contentBase64,
       title: `${selectedTicket.title} – Foto ${ticketDocs.length + idx + 1}`,
-      documentDate: todayIso(),
+      documentDate: p.capturedDate ?? todayIso(),
     }));
 
     setDetailSaving(true);
@@ -877,6 +877,11 @@ export function TicketsPage() {
                       ) : (
                         <div className="flex h-20 items-center justify-center p-1 text-center text-[10px] text-slate-500">
                           {doc.originalFilename}
+                        </div>
+                      )}
+                      {doc.documentDate && (
+                        <div className="truncate bg-slate-50 px-1.5 py-0.5 text-center text-[10px] font-medium text-slate-600">
+                          {formatDateDe(doc.documentDate)}
                         </div>
                       )}
                     </div>

@@ -2,11 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type {
-  DocumentCategory,
-  DocumentDetail,
-  UpdateDocumentInput,
-  UploadDocumentInput,
+import {
+  extractImageCaptureDateFromBytes,
+  type DocumentCategory,
+  type DocumentDetail,
+  type UpdateDocumentInput,
+  type UploadDocumentInput,
 } from '@hausverwaltung/shared';
 import { toPlainRow, toPlainRows } from '../db/connection.js';
 import { AppError } from '../errors.js';
@@ -221,9 +222,9 @@ export function listDocuments(
   if (filters?.search && filters.search.trim() !== '') {
     const term = `%${filters.search.trim()}%`;
     conditions.push(
-      '(d.title LIKE ? OR d.original_filename LIKE ? OR COALESCE(d.notes, \'\') LIKE ? OR COALESCE(e.title, \'\') LIKE ?)'
+      '(d.title LIKE ? OR d.original_filename LIKE ? OR COALESCE(d.notes, \'\') LIKE ? OR COALESCE(e.title, \'\') LIKE ? OR COALESCE(mt.title, \'\') LIKE ?)'
     );
-    params.push(term, term, term, term);
+    params.push(term, term, term, term, term);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -271,6 +272,13 @@ export function uploadDocument(
   };
   validateDocumentLinks(db, links);
 
+  const normalizedMimeType = input.mimeType.trim() || 'application/octet-stream';
+  const resolvedDocumentDate =
+    input.documentDate ??
+    (normalizedMimeType.toLowerCase().startsWith('image/')
+      ? extractImageCaptureDateFromBytes(buffer, { fileName: originalFilename })
+      : null);
+
   fs.mkdirSync(documentsDir, { recursive: true });
   const targetPath = path.join(documentsDir, storedFilename);
   fs.writeFileSync(targetPath, buffer);
@@ -291,10 +299,10 @@ export function uploadDocument(
         input.category,
         originalFilename,
         storedFilename,
-        input.mimeType.trim() || 'application/octet-stream',
+        normalizedMimeType,
         buffer.length,
         sha256,
-        input.documentDate ?? null,
+        resolvedDocumentDate,
         links.expenseId,
         links.unitId,
         links.leaseId,
