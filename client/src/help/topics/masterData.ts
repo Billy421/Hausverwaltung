@@ -205,7 +205,11 @@ export const MASTER_DATA_TOPICS: HelpTopic[] = [
       'Verwaltung von Mietverhältnissen inklusive Mehrfach-Mieterzuordnung, historisierter Mietkonditionen und Kautionsbuchungen.',
     primaryRoute: '/vertraege',
     routePatterns: ['/vertraege', '/vertraege/:id'],
-    coveredFiles: ['pages/LeasesPage.tsx', 'pages/LeaseDetailPage.tsx'],
+    coveredFiles: [
+      'pages/LeasesPage.tsx',
+      'pages/LeaseDetailPage.tsx',
+      'components/leases/MoveInChecklistCard.tsx',
+    ],
     keywords: [
       'mietvertrag',
       'mietverträge',
@@ -219,6 +223,7 @@ export const MASTER_DATA_TOPICS: HelpTopic[] = [
       'hk-vz',
       'kaution',
       'kautionsbuchung',
+      'kautionsbestätigung',
       'personenzahl',
       'hauptmieter',
       'mitmieter',
@@ -226,8 +231,16 @@ export const MASTER_DATA_TOPICS: HelpTopic[] = [
       'valid_from',
       'auszug',
       'kündigung',
+      'einzugscheckliste',
+      'checkliste',
+      'einzugspaket',
+      'zip',
+      'energieausweis',
+      'hausordnung',
+      'sepa',
+      'willkommensblatt',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-23',
     sections: [
       {
         id: 'vertragsdaten',
@@ -264,6 +277,31 @@ export const MASTER_DATA_TOPICS: HelpTopic[] = [
         heading: 'Kaution & Kautionsbuchungen',
         paragraphs: [
           'Die vereinbarte Soll-Kaution steht in den Vertragsdaten. Tatsächliche Eingänge, Raten, Zinsen oder Rückzahlungen erfassen Sie im Abschnitt „Kautionsbuchungen“. Eine Gesamtübersicht über alle Mietverträge finden Sie zusätzlich im Bereich „Zahlungen & Mahnwesen“ im Tab „Kautionen“.',
+        ],
+      },
+      {
+        id: 'einzugscheckliste',
+        heading: 'Einzugs-Checkliste & Dokumentenpaket (ZIP)',
+        paragraphs: [
+          'In der Detailansicht jedes Mietvertrags zeigt die „Einzugs-Checkliste & Dokumentenpaket“ alle gesetzlichen Pflichtdokumente und empfohlenen Unterlagen rund um Vertragsabschluss und Wohnungsübergabe.',
+        ],
+        bullets: [
+          {
+            label: 'Automatische Erkennung',
+            text: 'Passende Schreiben, Einzugsprotokolle sowie hochgeladene Dokumente (auch objektweite Anlagen wie Energieausweis, Hausordnung oder Merkblätter) werden automatisch erkannt und direkt verlinkt.',
+          },
+          {
+            label: 'Status, Datum & Notiz',
+            text: 'Haken Sie übergebene Unterlagen ab und hinterlegen Sie bei Bedarf Übergabedatum und eine kurze Notiz (z. B. „Bei Schlüsselübergabe ausgehändigt“).',
+          },
+          {
+            label: 'Direktaktionen',
+            text: 'Fehlende Dokumente lassen sich mit einem Klick auf „Erstellen“ bzw. „Hochladen“ vorausgefüllt im passenden Bereich anlegen.',
+          },
+          {
+            label: 'Einzugspaket (ZIP)',
+            text: 'Der gebündelte ZIP-Export fasst eine Übersichts-Checkliste als PDF sowie alle vorhandenen Einzugs-Schreiben, das Einzugsprotokoll und zugehörige Dokumente (z. B. Energieausweis, Hausordnung, Anleitungen) ohne Duplikate zusammen.',
+          },
         ],
       },
     ],

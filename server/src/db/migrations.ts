@@ -24,6 +24,29 @@ export function listAvailableMigrations(): string[] {
     .sort();
 }
 
+function applyMigration(db: DatabaseSync, filename: string, sql: string): void {
+  // PRAGMA foreign_keys = OFF muss außerhalb einer Transaktion ausgeführt werden,
+  // damit Tabellen-Rebuilds (z. B. documents / letters) keine abhängigen FK-Spalten
+  // wie document_id durch ON DELETE SET NULL leeren oder fehlschlagen lassen.
+  db.exec('PRAGMA foreign_keys = OFF;');
+  try {
+    withTransaction(db, () => {
+      db.exec(sql);
+      db.prepare(
+        "INSERT INTO schema_migrations (filename, applied_at) VALUES (?, datetime('now'))"
+      ).run(filename);
+    });
+    const fkIssues = db.prepare('PRAGMA foreign_key_check;').all();
+    if (fkIssues.length > 0) {
+      throw new Error(
+        `Fremdschlüssel-Prüfung nach Migration "${filename}" fehlgeschlagen: ${JSON.stringify(fkIssues)}`
+      );
+    }
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
 export function runMigrations(db: DatabaseSync): string[] {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -44,12 +67,7 @@ export function runMigrations(db: DatabaseSync): string[] {
     for (const filename of available) {
       if (applied.has(filename)) continue;
       const sql = getSeaAssetText(`migrations/${filename}`);
-      withTransaction(db, () => {
-        db.exec(sql);
-        db.prepare(
-          "INSERT INTO schema_migrations (filename, applied_at) VALUES (?, datetime('now'))"
-        ).run(filename);
-      });
+      applyMigration(db, filename, sql);
       newlyApplied.push(filename);
     }
 
@@ -60,12 +78,7 @@ export function runMigrations(db: DatabaseSync): string[] {
   for (const filename of available) {
     if (applied.has(filename)) continue;
     const sql = fs.readFileSync(path.join(migrationsDir, filename), 'utf-8');
-    withTransaction(db, () => {
-      db.exec(sql);
-      db.prepare(
-        "INSERT INTO schema_migrations (filename, applied_at) VALUES (?, datetime('now'))"
-      ).run(filename);
-    });
+    applyMigration(db, filename, sql);
     newlyApplied.push(filename);
   }
 

@@ -133,16 +133,22 @@ export async function generateLetterPdfBuffer(
   });
   cursorY = doc.y + mm(4);
 
+  const NUMBERED_SECTION_LETTER_TYPES = new Set([
+    'privacy_notice',
+    'welcome_info',
+    'heating_ventilation_guide',
+    'house_rules',
+  ]);
+
   // Brieftext Absatzweise (für sauberen Seitenumbruch)
   const paragraphs = letter.body.split(/\r?\n\r?\n/);
   for (const para of paragraphs) {
     const trimmed = para.trim();
     if (!trimmed) continue;
 
-    const numberedMatch =
-      letter.letterType === 'privacy_notice'
-        ? /^(\d+\.\s+[^\n]+)\n([\s\S]+)$/.exec(trimmed)
-        : null;
+    const numberedMatch = NUMBERED_SECTION_LETTER_TYPES.has(letter.letterType)
+      ? /^(\d+\.\s+[^\n]+)\n([\s\S]+)$/.exec(trimmed)
+      : null;
 
     if (numberedMatch) {
       const heading = numberedMatch[1].trim();
@@ -223,6 +229,92 @@ export async function generateLetterPdfBuffer(
     }
   }
 
+  // Kautions-Übersichtsbox
+  if (letter.letterType === 'deposit_confirmation' && letter.metadata) {
+    const m = letter.metadata;
+    const hasExpected = typeof m.depositExpectedCents === 'number';
+    const hasPaid = typeof m.depositPaidCents === 'number';
+    const hasAccount = Boolean(m.depositAccountInfo && m.depositAccountInfo.trim() !== '');
+    if (hasExpected || hasPaid || hasAccount) {
+      const lines: string[] = [];
+      if (hasExpected) {
+        lines.push(`Vereinbarte Soll-Kaution: ${formatCents(m.depositExpectedCents!)}`);
+      }
+      if (hasPaid) {
+        const paidDateHint = m.depositPaymentDate ? ` (Stand / Eingang: ${formatDateDe(m.depositPaymentDate)})` : '';
+        lines.push(`Eingezahlter Betrag: ${formatCents(m.depositPaidCents!)}${paidDateHint}`);
+      }
+      if (hasExpected && hasPaid) {
+        const openCents =
+          typeof m.depositOpenCents === 'number'
+            ? m.depositOpenCents
+            : Math.max(0, m.depositExpectedCents! - m.depositPaidCents!);
+        if (openCents > 0) {
+          lines.push(`Offener Restbetrag: ${formatCents(openCents)}`);
+        }
+      }
+      if (hasAccount) {
+        lines.push(`Verwahrung / Kautionskonto: ${m.depositAccountInfo!.trim()}`);
+      }
+
+      const boxHeight = mm(12) + lines.length * mm(5);
+      ensureSpace(boxHeight + mm(6));
+      cursorY += mm(2);
+      const boxTop = cursorY;
+      doc.rect(leftMargin, boxTop, contentWidth, boxHeight).fillAndStroke('#f8fafc', '#cbd5e1');
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9.5)
+        .fillColor('#0f172a')
+        .text('Übersicht der Mietkaution (§ 551 BGB)', leftMargin + mm(4), boxTop + mm(3));
+
+      doc.font('Helvetica').fontSize(9).fillColor('#334155');
+      let lineY = boxTop + mm(9);
+      for (const line of lines) {
+        doc.text(line, leftMargin + mm(4), lineY, { width: contentWidth - mm(8) });
+        lineY += mm(5);
+      }
+      cursorY = boxTop + boxHeight + mm(5);
+    }
+  }
+
+  // SEPA-Lastschriftmandat-Box
+  if (letter.letterType === 'sepa_mandate') {
+    const m = letter.metadata ?? {};
+    const rows: Array<[string, string]> = [
+      ['Zahlungsempfänger', `${landlordName}${senderAddressLine ? `, ${senderAddressLine}` : ''}`],
+      ['Gläubiger-ID', m.creditorId?.trim() || '____________________________'],
+      ['Mandatsreferenz', m.mandateReference?.trim() || 'wird separat mitgeteilt'],
+      ['Zahlungsart', 'Wiederkehrende Zahlung'],
+      ['Kontoinhaber', m.accountHolder?.trim() || letter.recipientName],
+      ['IBAN', m.debtorIban?.trim() || '____________________________________'],
+      ['BIC', m.debtorBic?.trim() || '—'],
+    ];
+
+    const boxHeight = mm(11) + rows.length * mm(5.6);
+    ensureSpace(boxHeight + mm(6));
+    cursorY += mm(2);
+    const boxTop = cursorY;
+    doc.rect(leftMargin, boxTop, contentWidth, boxHeight).fillAndStroke('#f8fafc', '#cbd5e1');
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9.5)
+      .fillColor('#0f172a')
+      .text('SEPA-Lastschriftmandat – Mandatsdaten', leftMargin + mm(4), boxTop + mm(3));
+
+    let rowY = boxTop + mm(9);
+    for (const [label, val] of rows) {
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#334155').text(label, leftMargin + mm(4), rowY, {
+        width: mm(42),
+      });
+      doc.font('Helvetica').fontSize(8.5).fillColor('#0f172a').text(val, leftMargin + mm(48), rowY, {
+        width: contentWidth - mm(52),
+      });
+      rowY += mm(5.6);
+    }
+    cursorY = boxTop + boxHeight + mm(5);
+  }
+
   // Grußformel & Unterschrift Vermieter
   ensureSpace(mm(26));
   cursorY += mm(2);
@@ -272,6 +364,104 @@ export async function generateLetterPdfBuffer(
         { width: contentWidth, lineGap: 1.5 }
       );
     cursorY = doc.y + mm(11);
+
+    doc
+      .moveTo(leftMargin, cursorY)
+      .lineTo(leftMargin + mm(55), cursorY)
+      .strokeColor('#475569')
+      .lineWidth(0.5)
+      .stroke();
+    doc
+      .moveTo(leftMargin + mm(70), cursorY)
+      .lineTo(rightEdge, cursorY)
+      .strokeColor('#475569')
+      .lineWidth(0.5)
+      .stroke();
+
+    doc.font('Helvetica').fontSize(8).fillColor('#64748b');
+    doc.text('Ort, Datum', leftMargin, cursorY + mm(1.5), { width: mm(55) });
+    doc.text('Unterschrift(en) Mieter', leftMargin + mm(70), cursorY + mm(1.5), {
+      width: rightEdge - (leftMargin + mm(70)),
+    });
+  }
+
+  // Abtrennbarer Unterschriftenblock bei SEPA-Lastschriftmandat
+  if (letter.letterType === 'sepa_mandate') {
+    ensureSpace(mm(38));
+    cursorY += mm(4);
+    doc
+      .save()
+      .dash(3, { space: 3 })
+      .moveTo(leftMargin, cursorY)
+      .lineTo(rightEdge, cursorY)
+      .strokeColor('#94a3b8')
+      .lineWidth(0.7)
+      .stroke()
+      .restore();
+    cursorY += mm(4);
+
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9.5)
+      .fillColor('#0f172a')
+      .text('Erteilung des SEPA-Lastschriftmandats (Kontoinhaber / Mieter)', leftMargin, cursorY);
+    cursorY = doc.y + mm(2.5);
+    doc
+      .font('Helvetica')
+      .fontSize(8.5)
+      .fillColor('#334155')
+      .text(
+        'Hiermit ermächtige ich den oben genannten Zahlungsempfänger, fällige Mietzahlungen mittels Lastschrift von meinem Konto einzuziehen.',
+        leftMargin,
+        cursorY,
+        { width: contentWidth, lineGap: 1.5 }
+      );
+    cursorY = doc.y + mm(12);
+
+    doc
+      .moveTo(leftMargin, cursorY)
+      .lineTo(leftMargin + mm(55), cursorY)
+      .strokeColor('#475569')
+      .lineWidth(0.5)
+      .stroke();
+    doc
+      .moveTo(leftMargin + mm(70), cursorY)
+      .lineTo(rightEdge, cursorY)
+      .strokeColor('#475569')
+      .lineWidth(0.5)
+      .stroke();
+
+    doc.font('Helvetica').fontSize(8).fillColor('#64748b');
+    doc.text('Ort, Datum', leftMargin, cursorY + mm(1.5), { width: mm(55) });
+    doc.text('Unterschrift Kontoinhaber', leftMargin + mm(70), cursorY + mm(1.5), {
+      width: rightEdge - (leftMargin + mm(70)),
+    });
+  }
+
+  // Kenntnisnahme-Unterschriftenblock bei Hausordnung
+  if (letter.letterType === 'house_rules') {
+    ensureSpace(mm(34));
+    cursorY += mm(4);
+    doc.moveTo(leftMargin, cursorY).lineTo(rightEdge, cursorY).strokeColor('#cbd5e1').lineWidth(0.6).stroke();
+    cursorY += mm(4);
+
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9.5)
+      .fillColor('#0f172a')
+      .text('Kenntnisnahme durch den Mieter', leftMargin, cursorY);
+    cursorY = doc.y + mm(2);
+    doc
+      .font('Helvetica')
+      .fontSize(8.5)
+      .fillColor('#334155')
+      .text(
+        'Die vorstehende Hausordnung habe ich / haben wir erhalten und als Bestandteil des Mietvertrags zur Kenntnis genommen.',
+        leftMargin,
+        cursorY,
+        { width: contentWidth, lineGap: 1.5 }
+      );
+    cursorY = doc.y + mm(12);
 
     doc
       .moveTo(leftMargin, cursorY)

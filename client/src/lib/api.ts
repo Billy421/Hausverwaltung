@@ -52,6 +52,7 @@ import type {
   HandoverProtocolType,
   LeaseDepositSummary,
   LeaseDetail,
+  LeaseMoveInChecklistSummary,
   LeaseStatus,
   LetterDetail,
   LetterStatus,
@@ -64,6 +65,7 @@ import type {
   MeterType,
   MeterWithReadings,
   MonthlyRentOverview,
+  MoveInChecklistItemKey,
   OverdueLeaseSummary,
   PrefillExternalCostsInput,
   Property,
@@ -93,6 +95,7 @@ import type {
   UpdateMaintenanceTicketInput,
   UpdateMeterInput,
   UpdateMeterReadingInput,
+  UpdateMoveInChecklistItemInput,
   UpdateRentChargeInput,
   UpdateRentScheduleInput,
   UpdateTenantInput,
@@ -356,6 +359,47 @@ export const api = {
     request<LeaseDetail>(`/api/leases/${leaseId}/rent-schedules/${scheduleId}`, {
       method: 'DELETE',
     }),
+
+  getLeaseMoveInChecklist: (leaseId: number) =>
+    request<LeaseMoveInChecklistSummary>(`/api/leases/${leaseId}/move-in-checklist`),
+  updateLeaseMoveInChecklistItem: (
+    leaseId: number,
+    itemKey: MoveInChecklistItemKey,
+    input: UpdateMoveInChecklistItemInput
+  ) =>
+    request<LeaseMoveInChecklistSummary>(`/api/leases/${leaseId}/move-in-checklist/${itemKey}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  getLeaseMoveInPackageUrl: (leaseId: number) => `/api/leases/${leaseId}/move-in-package`,
+  downloadLeaseMoveInPackage: async (
+    leaseId: number
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch(`/api/leases/${leaseId}/move-in-package`);
+    if (!res.ok) {
+      if (res.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hv:unauthorized'));
+      }
+      const text = await res.text();
+      let message = `Einzugspaket konnte nicht heruntergeladen werden (${res.status})`;
+      if (text) {
+        try {
+          const errObj = JSON.parse(text) as { error?: unknown } | null;
+          if (errObj && typeof errObj.error === 'string' && errObj.error) {
+            message = errObj.error;
+          }
+        } catch {
+          // Non-JSON error response; keep fallback message
+        }
+      }
+      throw new ApiError(res.status, message);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') ?? '';
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match?.[1] ?? `Einzugspaket_MV_${leaseId}.zip`;
+    return { blob, filename };
+  },
 
   seedDemoData: () =>
     request<{ createdUnits: number; createdTenants: number; createdLeases: number }>(

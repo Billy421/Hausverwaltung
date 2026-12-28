@@ -82,6 +82,8 @@ interface LeaseTenantJoinedRow {
   email: string | null;
   phone: string | null;
   mobile: string | null;
+  iban: string | null;
+  bic: string | null;
 }
 
 export function mapUnitRow(row: UnitRow): Unit {
@@ -288,7 +290,8 @@ export function getUnitDetail(db: DatabaseSync, unitId: number): UnitDetail {
     const tenantRows = toPlainRows<LeaseTenantJoinedRow>(
       db
         .prepare(
-          `SELECT lt.lease_id, lt.tenant_id, lt.role, t.salutation, t.first_name, t.last_name, t.email, t.phone, t.mobile
+          `SELECT lt.lease_id, lt.tenant_id, lt.role, t.salutation, t.first_name, t.last_name,
+                  t.email, t.phone, t.mobile, t.iban, t.bic
            FROM lease_tenants lt
            JOIN tenants t ON t.id = lt.tenant_id
            WHERE lt.lease_id = ?
@@ -306,6 +309,8 @@ export function getUnitDetail(db: DatabaseSync, unitId: number): UnitDetail {
       email: tr.email,
       phone: tr.phone,
       mobile: tr.mobile,
+      iban: tr.iban,
+      bic: tr.bic,
     }));
 
     const scheduleRows = toPlainRows<RentScheduleRow>(

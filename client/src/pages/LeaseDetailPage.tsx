@@ -17,6 +17,7 @@ import {
   type RentSchedule,
   type UpdateLeaseInput,
 } from '@hausverwaltung/shared';
+import { MoveInChecklistCard } from '../components/leases/MoveInChecklistCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EuroInput } from '../components/ui/EuroInput';
 import { Modal } from '../components/ui/Modal';
@@ -581,6 +582,9 @@ export function LeaseDetailPage() {
           </div>
         )}
       </div>
+
+      {/* Einzugs-Checkliste & Dokumentenpaket */}
+      <MoveInChecklistCard leaseId={lease.id} unitId={lease.unitId} />
 
       {/* Deposit Transaction Modal */}
       <Modal

@@ -67,7 +67,7 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
     title: 'Schreiben & Übergabeprotokolle',
     shortTitle: 'Schreiben & Protokolle',
     summary:
-      'DIN-5008-konforme Schreiben wie Mieterhöhungen, Wohnungsgeberbestätigungen, Kündigungen und Datenschutzinformationen (Art. 13 DSGVO) sowie Wohnungsübergabeprotokolle als PDF.',
+      'DIN-5008-konforme Schreiben (u. a. Mieterhöhung, Wohnungsgeberbestätigung, DSGVO, Kautionsbestätigung, Willkommensblatt, Hausordnung, Heizen & Lüften, SEPA-Mandat) sowie Wohnungsübergabeprotokolle inkl. Inventarliste als PDF.',
     primaryRoute: '/schreiben',
     routePatterns: ['/schreiben'],
     coveredFiles: [
@@ -93,8 +93,22 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
       'datenschutz',
       'datenschutzinformation',
       'art 13',
+      'kautionsbestätigung',
+      'kaution',
+      'willkommensblatt',
+      'einzugsinfoblatt',
+      'heizen',
+      'lüften',
+      'schimmel',
+      'hausordnung',
+      'sepa',
+      'lastschrift',
+      'lastschriftmandat',
+      'inventar',
+      'inventarliste',
+      'einbauküche',
     ],
-    lastUpdated: '2026-12-22',
+    lastUpdated: '2026-12-23',
     sections: [
       {
         id: 'schreiben-tab',
@@ -105,7 +119,15 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
         bullets: [
           {
             label: 'Typische Vorlagen',
-            text: 'Mieterhöhungsschreiben, Wohnungsgeberbestätigung, Kündigungsschreiben, Datenschutzinformation (Art. 13 DSGVO) und allgemeine Standardschreiben.',
+            text: 'Mieterhöhungsschreiben, Wohnungsgeberbestätigung, Kündigungsschreiben, Datenschutzinformation (Art. 13 DSGVO), Kautionsbestätigung (§ 551 BGB), Willkommens- & Einzugs-Infoblatt, Merkblatt „Richtig Heizen & Lüften“, Hausordnung, SEPA-Lastschriftmandat und allgemeine Standardschreiben.',
+          },
+          {
+            label: 'Automatische Datenübernahme & Archivierung',
+            text: 'Kautionsbestätigung, Willkommensblatt (inkl. Kontakte, Bankdaten und Zählernummern der Einheit) und SEPA-Mandat übernehmen Werte direkt aus dem gewählten Mietvertrag. Archivierte Hausordnungen landen automatisch in der Kategorie „Hausordnung“, Merkblätter in „Merkblatt / Anleitung“.',
+          },
+          {
+            label: 'Filter & Vorlagenauswahl',
+            text: 'Über das Dropdown „Filter: Alle Schreibenarten“ grenzen Sie die Liste auf eine bestimmte Schreibenart ein. Ist eine Art gewählt, wird sie beim Klick auf „Neu: …“ direkt als Vorlage im Erstellen-Dialog vorausgewählt.',
           },
           {
             label: 'PDF-Ausgabe',
@@ -117,7 +139,7 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
         id: 'protokolle-tab',
         heading: 'Tab „Übergabeprotokolle“',
         paragraphs: [
-          'Dokumentieren Sie Wohnungsübergaben bei Ein- und Auszug sauber und nachvollziehbar: Raumzustände, Mängel, übergebene Schlüssel und Zählerstände lassen sich erfassen und als PDF für beide Seiten ausdrucken.',
+          'Dokumentieren Sie Wohnungsübergaben bei Ein- und Auszug sauber und nachvollziehbar: Raumzustände, Mängel, übergebene Schlüssel, Zählerstände sowie optional eine strukturierte Inventar- und Ausstattungsliste (inkl. Einbauküche-Vorlage) lassen sich erfassen und als PDF für beide Seiten ausdrucken.',
         ],
         tip: 'Gleichen Sie die Zählerstände im Übergabeprotokoll direkt mit dem Bereich „Zähler & Ablesungen“ ab, damit die spätere Nebenkostenabrechnung nahtlos anschließt.',
       },

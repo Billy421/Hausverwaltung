@@ -209,10 +209,63 @@ export async function generateHandoverProtocolPdfBuffer(
     cursorY += mm(5);
   }
 
-  // 4. Allgemeine Hinweise & Vereinbarungen
+  // 4. Mitvermietetes Inventar & Ausstattung (optional)
+  const hasInventory = protocol.inventory.length > 0;
+  if (hasInventory) {
+    ensureSpace(mm(25));
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor('#0f172a')
+      .text('4. Mitvermietetes Inventar & Ausstattung', leftMargin, cursorY);
+    cursorY = doc.y + mm(3);
+
+    doc.rect(leftMargin, cursorY, contentWidth, mm(6.5)).fill('#f1f5f9');
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#334155');
+    doc.text('Gegenstand / Gerät', leftMargin + mm(2), cursorY + mm(1.8), { width: mm(44) });
+    doc.text('Anz.', leftMargin + mm(48), cursorY + mm(1.8), { width: mm(12), align: 'right' });
+    doc.text('Hersteller / Modell', leftMargin + mm(62), cursorY + mm(1.8), { width: mm(38) });
+    doc.text('Zustand', leftMargin + mm(102), cursorY + mm(1.8), { width: mm(30) });
+    doc.text('Bemerkungen', leftMargin + mm(134), cursorY + mm(1.8), { width: mm(34) });
+    cursorY += mm(6.5);
+
+    for (const item of protocol.inventory) {
+      const notesText = item.notes || '—';
+      const brandText = item.brandModel || '—';
+      doc.font('Helvetica').fontSize(8.5);
+      const rowHeight = Math.max(
+        mm(6.5),
+        doc.heightOfString(item.itemName, { width: mm(44) }) + mm(3),
+        doc.heightOfString(brandText, { width: mm(38) }) + mm(3),
+        doc.heightOfString(notesText, { width: mm(34) }) + mm(3)
+      );
+      ensureSpace(rowHeight + mm(2));
+      doc.font('Helvetica').fontSize(8.5).fillColor('#0f172a');
+      doc.text(item.itemName, leftMargin + mm(2), cursorY + mm(1.5), { width: mm(44) });
+      doc.text(String(item.quantity), leftMargin + mm(48), cursorY + mm(1.5), {
+        width: mm(12),
+        align: 'right',
+      });
+      doc.text(brandText, leftMargin + mm(62), cursorY + mm(1.5), { width: mm(38) });
+      doc.text(HANDOVER_ROOM_CONDITION_LABELS[item.condition], leftMargin + mm(102), cursorY + mm(1.5), {
+        width: mm(30),
+      });
+      doc.text(notesText, leftMargin + mm(134), cursorY + mm(1.5), { width: mm(34) });
+      cursorY += rowHeight;
+      doc.moveTo(leftMargin, cursorY).lineTo(rightEdge, cursorY).strokeColor('#e2e8f0').lineWidth(0.4).stroke();
+    }
+    cursorY += mm(5);
+  }
+
+  // Allgemeine Hinweise & Vereinbarungen
   if (protocol.generalNotes || protocol.agreements) {
     ensureSpace(mm(25));
-    doc.font('Helvetica-Bold').fontSize(11).fillColor('#0f172a').text('4. Hinweise & Vereinbarungen', leftMargin, cursorY);
+    const notesSectionNumber = hasInventory ? '5.' : '4.';
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor('#0f172a')
+      .text(`${notesSectionNumber} Hinweise & Vereinbarungen`, leftMargin, cursorY);
     cursorY = doc.y + mm(3);
     if (protocol.generalNotes) {
       doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#334155').text('Allgemeine Hinweise:', leftMargin, cursorY);

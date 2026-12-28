@@ -136,8 +136,14 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       'tkg',
       'instandhaltung',
       'wartung',
+      'energieausweis',
+      'hausordnung',
+      'merkblatt',
+      'anleitung',
+      'bedienungsanleitung',
+      'einzugspaket',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-23',
     sections: [
       {
         id: 'ausgaben-tab',
@@ -181,7 +187,8 @@ export const FINANCES_TOPICS: HelpTopic[] = [
         id: 'belege-tab',
         heading: 'Tab „Belege & Dokumente“',
         paragraphs: [
-          'Die zentrale Dokumentenablage speichert alle hochgeladenen Rechnungen, Bescheide und archivierten PDF-Auswertungen (z. B. archivierte Anlage-V-Berichte). Alle Dateien liegen unverändert im Ordner data/documents/.',
+          'Die zentrale Dokumentenablage speichert alle hochgeladenen Rechnungen, Bescheide, Verträge, Objektdokumente und archivierten PDF-Auswertungen (z. B. archivierte Anlage-V-Berichte). Alle Dateien liegen unverändert im Ordner data/documents/.',
+          'Für Einzugsunterlagen stehen die eigenen Kategorien „Energieausweis“, „Hausordnung“ und „Merkblatt / Anleitung“ zur Verfügung. Werden sie ohne Zuordnung zu einer einzelnen Einheit oder einem Vertrag gespeichert, gelten sie für das gesamte Objekt und fließen automatisch in jedes Einzugspaket (ZIP) ein.',
         ],
       },
       {

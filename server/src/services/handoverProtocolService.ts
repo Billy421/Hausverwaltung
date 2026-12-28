@@ -3,6 +3,7 @@ import {
   HANDOVER_PROTOCOL_TYPE_LABELS,
   formatDateDe,
   type CreateHandoverProtocolInput,
+  type HandoverInventoryItem,
   type HandoverKeyItem,
   type HandoverMeterItem,
   type HandoverProtocolDetail,
@@ -33,6 +34,7 @@ interface HandoverProtocolJoinedRow {
   keys_json: string;
   meters_json: string;
   rooms_json: string;
+  inventory_json: string;
   general_notes: string | null;
   agreements: string | null;
   document_id: number | null;
@@ -81,6 +83,7 @@ function mapProtocolRow(row: HandoverProtocolJoinedRow): HandoverProtocolDetail 
     keys: safeParseJsonArray<HandoverKeyItem>(row.keys_json),
     meters: safeParseJsonArray<HandoverMeterItem>(row.meters_json),
     rooms: safeParseJsonArray<HandoverRoomItem>(row.rooms_json),
+    inventory: safeParseJsonArray<HandoverInventoryItem>(row.inventory_json),
     generalNotes: row.general_notes,
     agreements: row.agreements,
     documentId: row.document_id,
@@ -201,9 +204,9 @@ export function createHandoverProtocol(
         `INSERT INTO handover_protocols (
           property_id, unit_id, lease_id, protocol_type, protocol_date,
           landlord_representative, tenant_names, witness_names,
-          keys_json, meters_json, rooms_json, general_notes, agreements,
+          keys_json, meters_json, rooms_json, inventory_json, general_notes, agreements,
           created_at, updated_at
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.unitId,
@@ -216,6 +219,7 @@ export function createHandoverProtocol(
         JSON.stringify(input.keys ?? []),
         JSON.stringify(input.meters ?? []),
         JSON.stringify(input.rooms ?? []),
+        JSON.stringify(input.inventory ?? []),
         clean(input.generalNotes),
         clean(input.agreements),
         now,
@@ -260,6 +264,7 @@ export function updateHandoverProtocol(
          keys_json = ?,
          meters_json = ?,
          rooms_json = ?,
+         inventory_json = ?,
          general_notes = ?,
          agreements = ?,
          updated_at = ?
@@ -277,6 +282,7 @@ export function updateHandoverProtocol(
     JSON.stringify(input.keys ?? existing.keys),
     JSON.stringify(input.meters ?? existing.meters),
     JSON.stringify(input.rooms ?? existing.rooms),
+    JSON.stringify(input.inventory ?? existing.inventory),
     input.generalNotes !== undefined ? input.generalNotes : existing.generalNotes,
     input.agreements !== undefined ? input.agreements : existing.agreements,
     now,

@@ -1,29 +1,38 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   Archive,
   CheckCircle2,
   FileText,
+  Filter,
   Mail,
   Pencil,
   Plus,
   Printer,
+  RefreshCw,
   Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
+  CONTACT_CATEGORY_LABELS,
   LETTER_STATUS_LABELS,
   LETTER_TYPE_LABELS,
+  METER_TYPE_LABELS,
   addMonthsIso,
   formatCents,
   formatDateDe,
   todayIsoDate,
+  type Contact,
   type CreateLetterInput,
+  type LeaseDepositSummary,
   type LeaseDetail,
   type LetterDetail,
   type LetterMetadata,
   type LetterStatus,
   type LetterType,
+  type MeterDetail,
   type Property,
 } from '@hausverwaltung/shared';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -55,6 +64,15 @@ interface LetterFormState {
   effectiveDate: string;
   consentDeadline: string;
   justification: string;
+  depositExpectedCents: number;
+  depositPaidCents: number;
+  depositPaymentDate: string;
+  depositAccountInfo: string;
+  creditorId: string;
+  mandateReference: string;
+  accountHolder: string;
+  debtorIban: string;
+  debtorBic: string;
 }
 
 function buildSalutation(lease: LeaseDetail | undefined): string {
@@ -92,6 +110,17 @@ function buildTemplateTexts(
     effectiveDate?: string;
     consentDeadline?: string;
     justification?: string;
+    depositExpectedCents?: number;
+    depositPaidCents?: number;
+    depositPaymentDate?: string;
+    depositAccountInfo?: string;
+    creditorId?: string;
+    mandateReference?: string;
+    accountHolder?: string;
+    debtorIban?: string;
+    debtorBic?: string;
+    contacts?: Contact[];
+    meters?: MeterDetail[];
   }
 ): { subject: string; body: string } {
   const unitLabel = lease ? `${lease.unitCode} (${lease.unitName})` : 'Ihre Mieteinheit';
@@ -168,6 +197,114 @@ function buildTemplateTexts(
         body: `nachfolgend informieren wir Sie gemäß Art. 13 der Datenschutz-Grundverordnung (DSGVO) über die Verarbeitung Ihrer personenbezogenen Daten im Zusammenhang mit Ihrem Mietverhältnis für ${unitLabel}.\n\n1. Verantwortlicher (Art. 13 Abs. 1 lit. a DSGVO)\n${contactLines}\n\n2. Verarbeitete Datenkategorien\nIm Rahmen des Mietverhältnisses verarbeiten wir insbesondere folgende personenbezogene Daten: Stamm- und Kontaktdaten (Name, Anrede, Anschrift, Telefonnummer, E-Mail-Adresse), Vertragsdaten (Mietvertrag, Ein- und Auszugsdaten, Personenzahl, Kautionsdaten), Zahlungs- und Bankdaten (IBAN, BIC, Mietzahlungen, Mahnungen, Nebenkostenabrechnungen) sowie Korrespondenz, Übergabeprotokolle und verbrauchsbezogene Zählerstände.\n\n3. Zwecke und Rechtsgrundlagen der Verarbeitung\nDie Verarbeitung erfolgt zur Anbahnung, Durchführung und Beendigung des Mietvertrags einschließlich Nebenkostenabrechnung, Kommunikation und Instandhaltung (Art. 6 Abs. 1 lit. b DSGVO), zur Erfüllung gesetzlicher Pflichten – insbesondere steuerrechtlicher Nachweis- und Aufbewahrungspflichten (Art. 6 Abs. 1 lit. c DSGVO) – sowie zur Wahrung berechtigter Interessen, etwa zur Geltendmachung oder Durchsetzung von Forderungen im Mahnwesen (Art. 6 Abs. 1 lit. f DSGVO).\n\n4. Empfänger personenbezogener Daten\nEine Weitergabe erfolgt nur, soweit dies für die Durchführung des Mietvertrags, gesetzliche Pflichten oder berechtigte Interessen erforderlich ist. Mögliche Empfänger sind insbesondere Messdienstleister (z. B. für Heiz- und Wasserkostenabrechnung), beauftragte Handwerker und Dienstleister (zur Terminvereinbarung bei Reparaturen/Wartung), Banken (Zahlungsverkehr), Steuerberater, Finanzämter, Versicherungen sowie im Streitfall Rechtsbeistände. Eine Übermittlung in Drittländer außerhalb der EU/des EWR findet durch uns nicht statt.\n\n5. Speicherdauer\nIhre Daten werden für die Dauer des Mietverhältnisses gespeichert. Nach Beendigung werden sie im Rahmen der gesetzlichen Verjährungsfristen (regelmäßig 3 Jahre gemäß § 195 BGB zuzüglich Abrechnungsfristen) sowie steuer- und handelsrechtlicher Aufbewahrungspflichten (in der Regel 6 bis 10 Jahre gemäß § 147 AO) aufbewahrt und anschließend gelöscht oder anonymisiert.\n\n6. Ihre Rechte als betroffene Person\nSie haben gegenüber dem Verantwortlichen das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16 DSGVO), Löschung (Art. 17 DSGVO), Einschränkung der Verarbeitung (Art. 18 DSGVO), Datenübertragbarkeit (Art. 20 DSGVO) sowie Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen (Art. 21 DSGVO). Zudem haben Sie das Recht, sich bei einer zuständigen Landesdatenschutz-Aufsichtsbehörde über die Verarbeitung Ihrer personenbezogenen Daten zu beschweren (Art. 77 DSGVO).\n\n7. Pflicht zur Bereitstellung der Daten (Art. 13 Abs. 2 lit. e DSGVO)\nDie Bereitstellung der genannten Daten ist für den Abschluss und die ordnungsgemäße Durchführung des Mietverhältnisses erforderlich. Ohne diese Daten kann der Mietvertrag nicht geschlossen oder erfüllt werden.`,
       };
     }
+    case 'deposit_confirmation': {
+      const expected = extra?.depositExpectedCents ?? lease?.depositCents ?? 0;
+      const paid = extra?.depositPaidCents ?? lease?.depositPaidCents ?? 0;
+      const open = Math.max(0, expected - paid);
+      const accountInfo = (extra?.depositAccountInfo ?? lease?.depositAccountInfo ?? '').trim();
+      const payDateLabel = extra?.depositPaymentDate
+        ? ` (Zahlungsdatum / Stand: ${formatDateDe(extra.depositPaymentDate)})`
+        : '';
+      const statusSentence =
+        expected > 0 && open === 0
+          ? `Damit ist die vereinbarte Mietkaution in Höhe von ${formatCents(expected)} vollständig erbracht.`
+          : open > 0
+            ? `Es verbleibt derzeit ein offener Restbetrag von ${formatCents(open)} (vereinbarte Soll-Kaution: ${formatCents(expected)}).`
+            : `Der eingegangene Betrag beläuft sich auf ${formatCents(paid)}.`;
+      const accountSentence = accountInfo
+        ? `Gemäß § 551 Abs. 3 BGB wird die Kaution getrennt von unserem eigenen Vermögen wie folgt angelegt: ${accountInfo}.`
+        : 'Gemäß § 551 Abs. 3 BGB wird die Kaution getrennt von unserem eigenen Vermögen insolvenzfest auf einem Mietkautionskonto angelegt. Die konkreten Kontodaten ergänzen wir hier, sobald der Anlagebeleg vorliegt: [Bank / Konto / Sparbuch].';
+
+      return {
+        subject: `Kautionsbestätigung & Nachweis gemäß § 551 Abs. 3 BGB – ${unitLabel}`,
+        body: `hiermit bestätigen wir den Eingang Ihrer Mietkaution für die Wohnung ${unitLabel} in Höhe von ${formatCents(paid)}${payDateLabel}.\n\n${statusSentence}\n\n${accountSentence}\n\nNach Beendigung des Mietverhältnisses und Klärung sämtlicher offenen Ansprüche (einschließlich einer etwaigen ausstehenden Nebenkostenabrechnung) wird die Kaution zuzüglich der angefallenen Zinsen ordnungsgemäß abgerechnet und ausgezahlt.`,
+      };
+    }
+    case 'welcome_info': {
+      const landlord = property?.landlordName || property?.name || '[Vermieter]';
+      const landlordContact = [
+        landlord,
+        property?.landlordAddress,
+        property?.landlordPhone ? `Tel.: ${property.landlordPhone}` : null,
+        property?.landlordEmail ? `E-Mail: ${property.landlordEmail}` : null,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const relevantContacts = (extra?.contacts ?? [])
+        .filter(
+          (c) =>
+            c.isFavorite ||
+            ['property_manager', 'craftsman', 'service_provider', 'utility'].includes(c.category)
+        )
+        .slice(0, 6);
+      const contactsText =
+        relevantContacts.length > 0
+          ? relevantContacts
+              .map((c) => {
+                const label = c.trade ? `${c.displayName} (${c.trade})` : `${c.displayName} (${CONTACT_CATEGORY_LABELS[c.category]})`;
+                const phone = c.phone || c.mobile;
+                return `• ${label}${phone ? ` – Tel.: ${phone}` : ''}${c.email ? ` – ${c.email}` : ''}`;
+              })
+              .join('\n')
+          : '• [Hausmeister / Notdienst / Handwerker bitte hier ergänzen]';
+
+      const unitMeters = lease
+        ? (extra?.meters ?? []).filter((m) => m.unitId === lease.unitId)
+        : [];
+      const metersText =
+        unitMeters.length > 0
+          ? unitMeters
+              .map(
+                (m) =>
+                  `• ${METER_TYPE_LABELS[m.meterType]}: Zähler-Nr. ${m.meterNumber}${m.location ? ` (Standort: ${m.location})` : ''}`
+              )
+              .join('\n')
+          : '• [Zählernummern und Standorte für Strom/Gas/Wasser bitte ergänzen]';
+
+      const bankLines = [
+        property?.bankName ? `Bank: ${property.bankName}` : null,
+        property?.iban ? `IBAN: ${property.iban}` : null,
+        property?.bic ? `BIC: ${property.bic}` : null,
+        lease ? `Zahltag: monatlich zum ${lease.paymentDay}. Tag/Werktag` : null,
+        lease?.currentRent
+          ? `Aktuelle Warmmiete: ${formatCents(lease.currentRent.totalWarmRentCents)}`
+          : null,
+        lease?.depositAccountInfo ? `Kautionsverwahrung: ${lease.depositAccountInfo}` : null,
+      ].filter(Boolean);
+
+      return {
+        subject: `Willkommen in Ihrer neuen Wohnung – Einzugs-Infoblatt ${unitLabel}`,
+        body: `herzlich willkommen in ${property?.name || 'Ihrem neuen Zuhause'}! Damit Ihnen der Start möglichst leichtfällt, finden Sie hier alle wichtigen Informationen zu Ihrer Wohnung ${unitLabel} auf einen Blick.\n\n1. Ihre Ansprechpartner & Notfallkontakte\nVermieter / Verwaltung:\n${landlordContact}\n\nWeitere wichtige Kontakte:\n${contactsText}\n\n2. Zähler & Anmeldung bei Versorgern\nBitte melden Sie Strom (und ggf. Gas) rechtzeitig zum Einzugsdatum auf Ihren Namen an. Ihre relevanten Zähler:\n${metersText}\nHauptabsperrhähne (Wasser/Heizung/Strom) befinden sich: [Standort ergänzen].\n\n3. Mietzahlung & Kaution\n${bankLines.length > 0 ? bankLines.join('\n') : '[Bankverbindung bitte in den Objektdaten hinterlegen]'}\nBitte geben Sie bei Überweisungen stets die Einheit (${lease?.unitCode || '[Einheit]'}) und Ihren Nachnamen als Verwendungszweck an.\n\n4. Praktische Hinweise rund ums Haus\n• Müllentsorgung / Tonnenstandort: [Ort & Abholrhythmus ergänzen]\n• Briefkasten / Klingelschild: [Hinweis zur Beschriftung ergänzen]\n• Fernablesbare Zähler / Verbrauchsinformation (§ 6a HeizkostenV): [Hinweis / Portalzugang, falls zutreffend]\n• Bei Mängeln oder Reparaturbedarf informieren Sie uns bitte möglichst frühzeitig, damit wir schnell Abhilfe schaffen können.`,
+      };
+    }
+    case 'heating_ventilation_guide':
+      return {
+        subject: `Merkblatt: Richtig Heizen & Lüften (Schimmelprävention) – ${unitLabel}`,
+        body: `in modernen und gut gedämmten Wohnungen ist ein bewusstes Heiz- und Lüftungsverhalten wichtig, um ein gesundes Raumklima zu sichern, Heizkosten zu sparen und Feuchtigkeitsschäden bzw. Schimmelbildung vorzubeugen.\n\n1. Richtig lüften (Stoß- und Querlüften)\nÖffnen Sie die Fenster mehrmals täglich (mindestens 2–4× täglich) für 5 bis 10 Minuten vollständig. Besonders wirksam ist Querlüften bei gegenüberliegenden Fenstern. Vermeiden Sie dauerhaft gekippte Fenster in der Heizperiode – sie kühlen die Wandlaibungen aus und verbrauchen unnötig Energie.\n\n2. Richtig und gleichmäßig heizen\nHalten Sie eine gleichmäßige Grundtemperatur in allen Wohnräumen (Wohnräume ca. 20–21 °C, Schlafzimmer ca. 16–18 °C, Küche ca. 18–20 °C, Bad ca. 21–23 °C). Schalten Sie die Heizung bei Abwesenheit nicht vollständig ab; kühle Wände ziehen Luftfeuchtigkeit an.\n\n3. Feuchtequellen direkt abführen\nLüften Sie beim oder unmittelbar nach dem Duschen, Baden und Kochen sofort kräftig. Halten Sie Badezimmer- und Küchentüren dabei möglichst geschlossen, damit die feuchte Luft nicht in kühlere Räume (z. B. Schlafzimmer) zieht.\n\n4. Luftzirkulation und Möbelabstand\nStellen Sie größere Möbelstücke an Außenwänden mit einem Abstand von etwa 5 bis 10 cm zur Wand auf, damit die Luft zirkulieren kann. Verdecken Sie Heizkörper nicht durch lange Vorhänge oder Möbel.\n\n5. Wäsche trocknen\nVermeiden Sie möglichst das Trocknen größerer Wäschemengen in Wohnräumen. Falls dies erforderlich ist, lüften Sie den Raum häufiger und achten Sie auf eine ausreichende Beheizung.\n\n6. Luftfeuchtigkeit im Blick behalten\nDie optimale relative Luftfeuchtigkeit liegt zwischen 40 % und 60 %. Bei dauerhaftem Beschlagen der Fensterscheiben oder auffälligen Feuchtigkeitsstellen bitten wir um eine kurze Information an den Vermieter.`,
+      };
+    case 'house_rules': {
+      const landlord = property?.landlordName || property?.name || '[Vermieter]';
+      return {
+        subject: `Hausordnung – ${property?.name || 'Mietobjekt'} (${unitLabel})`,
+        body: `diese Hausordnung dient dem rücksichtsvollen und harmonischen Zusammenleben aller Hausbewohner sowie der Sicherheit und Werterhaltung des Gebäudes (${landlord}). Sie ist Bestandteil des Mietvertrags.\n\n1. Allgemeine Ruhezeiten\nAlle Bewohner nehmen gegenseitig Rücksicht. Als Ruhezeiten gelten werktags 22:00 bis 06:00 Uhr sowie ganztägig an Sonn- und gesetzlichen Feiertagen (Mittagsruhe, sofern ortsüblich: 13:00 bis 15:00 Uhr). In diesen Zeiten sind laute Musik, Fernsehen in Zimmerlautstärke hinaus sowie lärmende Haus- oder Heimwerkerarbeiten zu unterlassen.\n\n2. Treppenhaus, Flure und Fluchtwege\nFlucht- und Rettungswege (insbesondere Treppenhaus, Hausflur und Kellergänge) müssen jederzeit frei gehalten werden. Das Abstellen von Möbeln, Kartons, Fahrrädern oder Müll ist dort aus Brandschutzgründen nicht gestattet. Kinderwagen und Rollatoren dürfen nur so abgestellt werden, dass Durchgang und Fluchtweg ungehindert nutzbar bleiben.\n\n3. Haus- und Kellertüren\nDie Haustür ist abends/nachts geschlossen zu halten (nicht abzuschließen, sofern dies den Fluchtweg im Brandfall versperrt). Unbefugten ist der Zutritt nicht zu ermöglichen.\n\n4. Abfallentsorgung\nHausmüll, Bioabfall, Papier und Wertstoffe sind ausschließlich in die dafür vorgesehenen Tonnen sauber getrennt einzuwerfen. Sperrmüll und Sondermüll sind eigenständig zu entsorgen.\n\n5. Reinigung & Winterdienst\nSoweit im Mietvertrag vereinbart, erfolgt die Reinigung von Treppenhaus/Flur sowie der Winterdienst gemäß dem jeweils ausgehängten Plan.\n\n6. Balkone, Terrassen & Außenanlagen\nAuf Balkonen sind Blumenkästen sicher zu befestigen, sodass kein Gießwasser oder Erdreich herabfällt. Das Ausschütteln von Teppichen oder das Werfen von Gegenständen vom Balkon ist nicht gestattet. Beim Grillen ist auf Nachbarn Rücksicht zu nehmen.\n\n7. Waschküche & Keller\nGemeinschaftsflächen (z. B. Wasch-/Trockenraum) sind nach der Nutzung ordentlich und sauber zu hinterlassen.\n\n8. Mängel- und Schadensmeldungen\nFestgestellte Schäden, Verunreinigungen oder Sicherheitsmängel an Gemeinschaftsanlagen (z. B. defekte Treppenhausbeleuchtung, Wasserlecks) sind dem Vermieter unverzüglich mitzuteilen.`,
+      };
+    }
+    case 'sepa_mandate': {
+      const landlord = property?.landlordName || property?.name || '[Vermieter]';
+      const creditorId = extra?.creditorId?.trim() || '[Gläubiger-ID eintragen]';
+      const mandateRef =
+        extra?.mandateReference?.trim() ||
+        (lease ? `MV-${lease.id}` : '[Mandatsreferenz]');
+      const accountHolder = extra?.accountHolder?.trim() || buildRecipientName(lease) || '[Kontoinhaber]';
+      const debtorIban = extra?.debtorIban?.trim() || lease?.tenants[0]?.iban || '[IBAN des Mieters]';
+      const debtorBic = extra?.debtorBic?.trim() || lease?.tenants[0]?.bic || '';
+
+      return {
+        subject: `SEPA-Basis-Lastschriftmandat – ${unitLabel}`,
+        body: `ich ermächtige den Zahlungsempfänger (${landlord}), Zahlungen aus dem Mietverhältnis für ${unitLabel} (Gläubiger-ID: ${creditorId}, Mandatsreferenz: ${mandateRef}) von meinem nachstehend angegebenen Konto mittels Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von dem Zahlungsempfänger auf mein Konto gezogenen Lastschriften einzulösen.\n\nHinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrags verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.\n\nKontoinhaber: ${accountHolder}\nIBAN: ${debtorIban}${debtorBic ? `\nBIC: ${debtorBic}` : ''}\n\nDie Vorabankündigung (Pre-Notification) erfolgt in der Regel über die im Mietvertrag vereinbarten Fälligkeitstermine bzw. mit mindestens 5 Kalendertagen Vorlauf bei geänderten Beträgen.`,
+      };
+    }
     default:
       return {
         subject: `Mitteilung zum Mietverhältnis – ${unitLabel}`,
@@ -179,6 +316,8 @@ function buildTemplateTexts(
 export function LettersTab() {
   const queryClient = useQueryClient();
   const { showSuccess, showError } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoOpenedFromQueryRef = useRef(false);
 
   const [typeFilter, setTypeFilter] = useState<LetterType | ''>('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -200,6 +339,16 @@ export function LettersTab() {
     queryFn: api.getProperty,
   });
 
+  const { data: contacts = [] } = useQuery({
+    queryKey: ['contacts'],
+    queryFn: () => api.listContacts(),
+  });
+
+  const { data: meters = [] } = useQuery({
+    queryKey: ['meters'],
+    queryFn: () => api.listMeters({ includeInactive: false }),
+  });
+
   const [form, setForm] = useState<LetterFormState>(() => ({
     letterType: 'general',
     status: 'draft',
@@ -218,7 +367,23 @@ export function LettersTab() {
     effectiveDate: addMonthsIso(todayIsoDate().slice(0, 7) + '-01', 3),
     consentDeadline: addMonthsIso(todayIsoDate().slice(0, 7) + '-01', 2),
     justification: '',
+    depositExpectedCents: 0,
+    depositPaidCents: 0,
+    depositPaymentDate: '',
+    depositAccountInfo: '',
+    creditorId: '',
+    mandateReference: '',
+    accountHolder: '',
+    debtorIban: '',
+    debtorBic: '',
   }));
+
+  const selectedLeaseIdNum = Number(form.leaseId);
+  const { data: depositSummary } = useQuery<LeaseDepositSummary>({
+    queryKey: ['lease-deposits', selectedLeaseIdNum],
+    queryFn: () => api.getLeaseDeposits(selectedLeaseIdNum),
+    enabled: modalOpen && Number.isInteger(selectedLeaseIdNum) && selectedLeaseIdNum > 0,
+  });
 
   const filteredLetters = useMemo(() => {
     if (!typeFilter) return letters;
@@ -293,18 +458,36 @@ export function LettersTab() {
     },
   });
 
-  const openCreateWithTemplate = (type: LetterType) => {
+  const openCreateWithTemplate = (type: LetterType, preselectedLease?: LeaseDetail) => {
     setEditing(null);
     const today = todayIsoDate();
-    const defaultLease = leases.find((l) => l.status === 'active') ?? leases[0];
+    const defaultLease =
+      preselectedLease ?? leases.find((l) => l.status === 'active') ?? leases[0];
     const curCold = defaultLease?.currentRent?.coldRentCents ?? null;
     const eff = addMonthsIso(today.slice(0, 7) + '-01', 3);
     const deadline = addMonthsIso(today.slice(0, 7) + '-01', 2);
+    const depExpected = defaultLease?.depositCents ?? 0;
+    const depPaid = defaultLease?.depositPaidCents ?? 0;
+    const depAccount = defaultLease?.depositAccountInfo ?? '';
+    const mandateRef = defaultLease ? `MV-${defaultLease.id}` : '';
+    const holder = buildRecipientName(defaultLease);
+    const debtorIban = defaultLease?.tenants[0]?.iban ?? '';
+    const debtorBic = defaultLease?.tenants[0]?.bic ?? '';
+
     const texts = buildTemplateTexts(type, defaultLease, property, today, {
       currentColdRentCents: curCold ?? 0,
       newColdRentCents: curCold ?? 0,
       effectiveDate: eff,
       consentDeadline: deadline,
+      depositExpectedCents: depExpected,
+      depositPaidCents: depPaid,
+      depositAccountInfo: depAccount,
+      mandateReference: mandateRef,
+      accountHolder: holder,
+      debtorIban,
+      debtorBic,
+      contacts,
+      meters,
     });
 
     setForm({
@@ -325,9 +508,75 @@ export function LettersTab() {
       effectiveDate: eff,
       consentDeadline: deadline,
       justification: '',
+      depositExpectedCents: depExpected,
+      depositPaidCents: depPaid,
+      depositPaymentDate: '',
+      depositAccountInfo: depAccount,
+      creditorId: '',
+      mandateReference: mandateRef,
+      accountHolder: holder,
+      debtorIban,
+      debtorBic,
     });
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    if (autoOpenedFromQueryRef.current) return;
+    const createType = searchParams.get('createType') as LetterType | null;
+    if (!createType || !LETTER_TYPES.includes(createType)) return;
+    if (leases.length === 0 || !property) return;
+
+    autoOpenedFromQueryRef.current = true;
+    const queryLeaseId = Number(searchParams.get('leaseId'));
+    const targetLease =
+      Number.isInteger(queryLeaseId) && queryLeaseId > 0
+        ? leases.find((l) => l.id === queryLeaseId)
+        : undefined;
+
+    openCreateWithTemplate(createType, targetLease);
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('createType');
+    nextParams.delete('leaseId');
+    setSearchParams(nextParams, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, leases, property]);
+
+  // Bei neu gewählter Kautionsbestätigung automatisch letztes Einzahlungsdatum übernehmen
+  useEffect(() => {
+    if (
+      !modalOpen ||
+      editing ||
+      form.letterType !== 'deposit_confirmation' ||
+      !depositSummary
+    ) {
+      return;
+    }
+    if (depositSummary.leaseId !== Number(form.leaseId)) return;
+    const latestIn = depositSummary.transactions.find(
+      (tx) => tx.transactionType === 'payment_in'
+    );
+    if (!form.depositPaymentDate && latestIn?.transactionDate) {
+      const lease = leases.find((l) => String(l.id) === form.leaseId);
+      const texts = buildTemplateTexts('deposit_confirmation', lease, property, form.letterDate, {
+        depositExpectedCents: depositSummary.expectedCents,
+        depositPaidCents: depositSummary.paidInCents,
+        depositPaymentDate: latestIn.transactionDate,
+        depositAccountInfo: depositSummary.depositAccountInfo ?? form.depositAccountInfo,
+      });
+      setForm((prev) => ({
+        ...prev,
+        depositExpectedCents: depositSummary.expectedCents,
+        depositPaidCents: depositSummary.paidInCents,
+        depositPaymentDate: latestIn.transactionDate,
+        depositAccountInfo: depositSummary.depositAccountInfo ?? prev.depositAccountInfo,
+        subject: texts.subject,
+        body: texts.body,
+      }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depositSummary, modalOpen, editing, form.letterType]);
 
   const openEdit = (l: LetterDetail) => {
     setEditing(l);
@@ -349,6 +598,15 @@ export function LettersTab() {
       effectiveDate: l.metadata?.effectiveDate ?? addMonthsIso(l.letterDate.slice(0, 7) + '-01', 3),
       consentDeadline: l.metadata?.consentDeadline ?? '',
       justification: l.metadata?.justification ?? '',
+      depositExpectedCents: l.metadata?.depositExpectedCents ?? 0,
+      depositPaidCents: l.metadata?.depositPaidCents ?? 0,
+      depositPaymentDate: l.metadata?.depositPaymentDate ?? '',
+      depositAccountInfo: l.metadata?.depositAccountInfo ?? '',
+      creditorId: l.metadata?.creditorId ?? '',
+      mandateReference: l.metadata?.mandateReference ?? '',
+      accountHolder: l.metadata?.accountHolder ?? '',
+      debtorIban: l.metadata?.debtorIban ?? '',
+      debtorBic: l.metadata?.debtorBic ?? '',
     });
     setModalOpen(true);
   };
@@ -356,12 +614,31 @@ export function LettersTab() {
   const handleLeaseChange = (leaseIdStr: string) => {
     const lease = leases.find((l) => String(l.id) === leaseIdStr);
     const curCold = lease?.currentRent?.coldRentCents ?? null;
+    const depExpected = lease?.depositCents ?? 0;
+    const depPaid = lease?.depositPaidCents ?? 0;
+    const depAccount = lease?.depositAccountInfo ?? '';
+    const mandateRef = lease ? `MV-${lease.id}` : form.mandateReference;
+    const holder = lease ? buildRecipientName(lease) : form.accountHolder;
+    const debtorIban = lease?.tenants[0]?.iban ?? form.debtorIban;
+    const debtorBic = lease?.tenants[0]?.bic ?? form.debtorBic;
+
     const texts = buildTemplateTexts(form.letterType, lease, property, form.letterDate, {
       currentColdRentCents: curCold ?? 0,
       newColdRentCents: curCold ?? 0,
       effectiveDate: form.effectiveDate,
       consentDeadline: form.consentDeadline,
       justification: form.justification,
+      depositExpectedCents: depExpected,
+      depositPaidCents: depPaid,
+      depositPaymentDate: '',
+      depositAccountInfo: depAccount,
+      creditorId: form.creditorId,
+      mandateReference: mandateRef,
+      accountHolder: holder,
+      debtorIban,
+      debtorBic,
+      contacts,
+      meters,
     });
     setForm((prev) => ({
       ...prev,
@@ -375,7 +652,38 @@ export function LettersTab() {
       body: texts.body,
       currentColdRentCents: curCold,
       newColdRentCents: curCold,
+      depositExpectedCents: depExpected,
+      depositPaidCents: depPaid,
+      depositPaymentDate: '',
+      depositAccountInfo: depAccount,
+      mandateReference: mandateRef,
+      accountHolder: holder,
+      debtorIban,
+      debtorBic,
     }));
+  };
+
+  const regenerateBodyFromDeposit = () => {
+    const lease = leases.find((l) => String(l.id) === form.leaseId);
+    const texts = buildTemplateTexts('deposit_confirmation', lease, property, form.letterDate, {
+      depositExpectedCents: form.depositExpectedCents,
+      depositPaidCents: form.depositPaidCents,
+      depositPaymentDate: form.depositPaymentDate,
+      depositAccountInfo: form.depositAccountInfo,
+    });
+    setForm((prev) => ({ ...prev, subject: texts.subject, body: texts.body }));
+  };
+
+  const regenerateBodyFromSepa = () => {
+    const lease = leases.find((l) => String(l.id) === form.leaseId);
+    const texts = buildTemplateTexts('sepa_mandate', lease, property, form.letterDate, {
+      creditorId: form.creditorId,
+      mandateReference: form.mandateReference,
+      accountHolder: form.accountHolder,
+      debtorIban: form.debtorIban,
+      debtorBic: form.debtorBic,
+    });
+    setForm((prev) => ({ ...prev, subject: texts.subject, body: texts.body }));
   };
 
   const regenerateBodyFromRentIncrease = (nextCold: number | null) => {
@@ -413,6 +721,25 @@ export function LettersTab() {
         consentDeadline: form.consentDeadline || null,
         justification: form.justification.trim() || null,
       };
+    } else if (form.letterType === 'deposit_confirmation') {
+      const open = Math.max(0, form.depositExpectedCents - form.depositPaidCents);
+      metadata = {
+        ...(editing?.metadata ?? {}),
+        depositExpectedCents: form.depositExpectedCents,
+        depositPaidCents: form.depositPaidCents,
+        depositOpenCents: open,
+        depositPaymentDate: form.depositPaymentDate || null,
+        depositAccountInfo: form.depositAccountInfo.trim() || null,
+      };
+    } else if (form.letterType === 'sepa_mandate') {
+      metadata = {
+        ...(editing?.metadata ?? {}),
+        creditorId: form.creditorId.trim() || null,
+        mandateReference: form.mandateReference.trim() || null,
+        accountHolder: form.accountHolder.trim() || null,
+        debtorIban: form.debtorIban.trim() || null,
+        debtorBic: form.debtorBic.trim() || null,
+      };
     }
 
     saveMutation.mutate({
@@ -448,9 +775,11 @@ export function LettersTab() {
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                 type === 'rent_increase'
                   ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                  : type === 'privacy_notice'
+                  : type === 'privacy_notice' || type === 'landlord_certificate' || type === 'deposit_confirmation'
                     ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    : type === 'welcome_info' || type === 'heating_ventilation_guide' || type === 'house_rules' || type === 'sepa_mandate'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -462,26 +791,56 @@ export function LettersTab() {
 
       {/* Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value as LetterType | '')}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-        >
-          <option value="">Alle Schreibenarten</option>
-          {LETTER_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {LETTER_TYPE_LABELS[t]}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="letters-type-filter"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700"
+            >
+              <Filter className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              <span>Filter:</span>
+            </label>
+            <select
+              id="letters-type-filter"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as LetterType | '')}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+            >
+              <option value="">Alle Schreibenarten</option>
+              {LETTER_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {LETTER_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {typeFilter ? (
+            <>
+              <span className="text-xs text-slate-500">
+                {filteredLetters.length} von {letters.length} Schreiben
+              </span>
+              <button
+                type="button"
+                onClick={() => setTypeFilter('')}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-800"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Filter zurücksetzen</span>
+              </button>
+            </>
+          ) : letters.length > 0 ? (
+            <span className="text-xs text-slate-500">{letters.length} Schreiben</span>
+          ) : null}
+        </div>
 
         <button
           type="button"
-          onClick={() => openCreateWithTemplate('general')}
+          onClick={() => openCreateWithTemplate(typeFilter || 'general')}
           className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
         >
-          <Plus className="h-4 w-4" />
-          Neues Schreiben
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>{typeFilter ? `Neu: ${LETTER_TYPE_LABELS[typeFilter]}` : 'Neues Schreiben'}</span>
         </button>
       </div>
 
@@ -489,21 +848,52 @@ export function LettersTab() {
       {isLoading ? (
         <div className="h-48 animate-pulse rounded-xl bg-slate-200" />
       ) : filteredLetters.length === 0 ? (
-        <EmptyState
-          icon={<Mail className="h-6 w-6" />}
-          title="Noch keine Schreiben erstellt"
-          description="Erstellen Sie DIN-5008-konforme Mieterhöhungen, Wohnungsgeberbestätigungen, Kündigungsbestätigungen oder allgemeine Mieterschreiben als PDF."
-          action={
-            <button
-              type="button"
-              onClick={() => openCreateWithTemplate('rent_increase')}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-            >
-              <Plus className="h-4 w-4" />
-              Erstes Schreiben erstellen
-            </button>
-          }
-        />
+        typeFilter ? (
+          <EmptyState
+            icon={<Mail className="h-6 w-6" />}
+            title={`Keine Schreiben vom Typ „${LETTER_TYPE_LABELS[typeFilter]}“`}
+            description={
+              letters.length > 0
+                ? `Es sind ${letters.length} andere Schreiben vorhanden. Erstellen Sie ein neues Schreiben dieser Art oder zeigen Sie wieder alle Schreiben an.`
+                : 'Für diese Schreibenart wurde noch kein Schreiben erstellt. Starten Sie direkt mit dieser Vorlage oder setzen Sie den Filter zurück.'
+            }
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openCreateWithTemplate(typeFilter)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>{LETTER_TYPE_LABELS[typeFilter]} erstellen</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTypeFilter('')}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <span>Alle Schreiben anzeigen</span>
+                </button>
+              </div>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={<Mail className="h-6 w-6" />}
+            title="Noch keine Schreiben erstellt"
+            description="Erstellen Sie DIN-5008-konforme Mieterhöhungen, Wohnungsgeberbestätigungen, Kündigungsbestätigungen oder allgemeine Mieterschreiben als PDF."
+            action={
+              <button
+                type="button"
+                onClick={() => openCreateWithTemplate('rent_increase')}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Erstes Schreiben erstellen
+              </button>
+            }
+          />
+        )
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto">
@@ -646,8 +1036,11 @@ export function LettersTab() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-4">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700">Schreibenart</label>
+              <label htmlFor="letter-type-select" className="block text-xs font-medium text-slate-700">
+                Schreibenart
+              </label>
               <select
+                id="letter-type-select"
                 value={form.letterType}
                 onChange={(e) => {
                   const nextType = e.target.value as LetterType;
@@ -658,6 +1051,17 @@ export function LettersTab() {
                     effectiveDate: form.effectiveDate,
                     consentDeadline: form.consentDeadline,
                     justification: form.justification,
+                    depositExpectedCents: form.depositExpectedCents,
+                    depositPaidCents: form.depositPaidCents,
+                    depositPaymentDate: form.depositPaymentDate,
+                    depositAccountInfo: form.depositAccountInfo,
+                    creditorId: form.creditorId,
+                    mandateReference: form.mandateReference,
+                    accountHolder: form.accountHolder,
+                    debtorIban: form.debtorIban,
+                    debtorBic: form.debtorBic,
+                    contacts,
+                    meters,
                   });
                   setForm((prev) => ({
                     ...prev,
@@ -727,6 +1131,172 @@ export function LettersTab() {
               ab und ersetzt keine Rechtsberatung. Bitte prüfen Sie vor dem Versand insbesondere die
               genannten Empfänger (z. B. Messdienstleister, Hausverwaltung, Steuerberater) und
               ergänzen Sie den Text bei Bedarf.
+            </div>
+          )}
+
+          {(form.letterType === 'house_rules' || form.letterType === 'heating_ventilation_guide') && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+              <strong className="font-semibold">Hinweis zur Ablage:</strong> Sie können den Text
+              frei an Ihr Gebäude anpassen. Beim Klick auf „Archivieren“ wird das PDF automatisch in
+              der Kategorie{' '}
+              <strong>
+                {form.letterType === 'house_rules' ? 'Hausordnung' : 'Merkblatt / Anleitung'}
+              </strong>{' '}
+              gespeichert und im Einzugspaket berücksichtigt.
+            </div>
+          )}
+
+          {form.letterType === 'deposit_confirmation' && (
+            <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-900">
+                  Kautionsdaten (§ 551 Abs. 3 BGB)
+                </p>
+                <button
+                  type="button"
+                  onClick={regenerateBodyFromDeposit}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>Text aus Kautionsdaten aktualisieren</span>
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div>
+                  <label htmlFor="deposit-expected" className="block text-xs font-medium text-slate-700">
+                    Soll-Kaution
+                  </label>
+                  <EuroInput
+                    id="deposit-expected"
+                    valueCents={form.depositExpectedCents}
+                    onChangeCents={(c: number) => setForm({ ...form, depositExpectedCents: c })}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="deposit-paid" className="block text-xs font-medium text-slate-700">
+                    Eingezahlter Betrag
+                  </label>
+                  <EuroInput
+                    id="deposit-paid"
+                    valueCents={form.depositPaidCents}
+                    onChangeCents={(c: number) => setForm({ ...form, depositPaidCents: c })}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="deposit-pay-date" className="block text-xs font-medium text-slate-700">
+                    Einzahlungsdatum
+                  </label>
+                  <input
+                    id="deposit-pay-date"
+                    type="date"
+                    value={form.depositPaymentDate}
+                    onChange={(e) => setForm({ ...form, depositPaymentDate: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="deposit-account" className="block text-xs font-medium text-slate-700">
+                    Kautionskonto / Verwahrung
+                  </label>
+                  <input
+                    id="deposit-account"
+                    type="text"
+                    placeholder="z. B. Sparbuch / Mietkautionskonto"
+                    value={form.depositAccountInfo}
+                    onChange={(e) => setForm({ ...form, depositAccountInfo: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {form.letterType === 'sepa_mandate' && (
+            <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-900">
+                  SEPA-Lastschriftdaten
+                </p>
+                <button
+                  type="button"
+                  onClick={regenerateBodyFromSepa}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-medium text-indigo-800 hover:bg-indigo-50"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>Text aus SEPA-Daten aktualisieren</span>
+                </button>
+              </div>
+              <p className="text-xs text-indigo-900/90">
+                Für Lastschrifteinzüge benötigen Sie eine kostenfreie Gläubiger-ID der Deutschen
+                Bundesbank.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="sepa-creditor-id" className="block text-xs font-medium text-slate-700">
+                    Gläubiger-ID
+                  </label>
+                  <input
+                    id="sepa-creditor-id"
+                    type="text"
+                    placeholder="z. B. DE98ZZZ09999999999"
+                    value={form.creditorId}
+                    onChange={(e) => setForm({ ...form, creditorId: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sepa-mandate-ref" className="block text-xs font-medium text-slate-700">
+                    Mandatsreferenz
+                  </label>
+                  <input
+                    id="sepa-mandate-ref"
+                    type="text"
+                    placeholder="z. B. MV-1"
+                    value={form.mandateReference}
+                    onChange={(e) => setForm({ ...form, mandateReference: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sepa-account-holder" className="block text-xs font-medium text-slate-700">
+                    Kontoinhaber
+                  </label>
+                  <input
+                    id="sepa-account-holder"
+                    type="text"
+                    value={form.accountHolder}
+                    onChange={(e) => setForm({ ...form, accountHolder: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="sepa-iban" className="block text-xs font-medium text-slate-700">
+                    IBAN des Mieters
+                  </label>
+                  <input
+                    id="sepa-iban"
+                    type="text"
+                    placeholder="DE..."
+                    value={form.debtorIban}
+                    onChange={(e) => setForm({ ...form, debtorIban: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sepa-bic" className="block text-xs font-medium text-slate-700">
+                    BIC (optional)
+                  </label>
+                  <input
+                    id="sepa-bic"
+                    type="text"
+                    value={form.debtorBic}
+                    onChange={(e) => setForm({ ...form, debtorBic: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
           )}
 

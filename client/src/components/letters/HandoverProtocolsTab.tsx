@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ClipboardCheck,
@@ -17,6 +18,7 @@ import {
   formatDateDe,
   todayIsoDate,
   type CreateHandoverProtocolInput,
+  type HandoverInventoryItem,
   type HandoverKeyItem,
   type HandoverMeterItem,
   type HandoverProtocolDetail,
@@ -53,6 +55,14 @@ const DEFAULT_ROOMS: HandoverRoomItem[] = [
   { roomName: 'Kellerraum', condition: 'good', defects: '', notes: '' },
 ];
 
+const KITCHEN_INVENTORY_TEMPLATE: HandoverInventoryItem[] = [
+  { itemName: 'Herd / Backofen', quantity: 1, brandModel: '', condition: 'good', notes: '' },
+  { itemName: 'Kühlschrank / Gefrierkombi', quantity: 1, brandModel: '', condition: 'good', notes: '' },
+  { itemName: 'Geschirrspüler', quantity: 1, brandModel: '', condition: 'good', notes: '' },
+  { itemName: 'Dunstabzugshaube', quantity: 1, brandModel: '', condition: 'good', notes: '' },
+  { itemName: 'Spüle & Armatur', quantity: 1, brandModel: '', condition: 'good', notes: '' },
+];
+
 interface ProtocolFormState {
   unitId: string;
   leaseId: string;
@@ -64,6 +74,7 @@ interface ProtocolFormState {
   keys: HandoverKeyItem[];
   meters: HandoverMeterItem[];
   rooms: HandoverRoomItem[];
+  inventory: HandoverInventoryItem[];
   generalNotes: string;
   agreements: string;
   syncMeterReadings: boolean;
@@ -72,6 +83,8 @@ interface ProtocolFormState {
 export function HandoverProtocolsTab() {
   const queryClient = useQueryClient();
   const { showSuccess, showError } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoOpenedFromQueryRef = useRef(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<HandoverProtocolDetail | null>(null);
@@ -113,6 +126,7 @@ export function HandoverProtocolsTab() {
     keys: DEFAULT_KEYS,
     meters: [],
     rooms: DEFAULT_ROOMS,
+    inventory: [],
     generalNotes: '',
     agreements: '',
     syncMeterReadings: true,
@@ -197,12 +211,61 @@ export function HandoverProtocolsTab() {
       keys: DEFAULT_KEYS.map((k) => ({ ...k })),
       meters: [],
       rooms: DEFAULT_ROOMS.map((r) => ({ ...r })),
+      inventory: [],
       generalNotes: '',
       agreements: '',
       syncMeterReadings: true,
     });
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    if (autoOpenedFromQueryRef.current) return;
+    const rawLeaseId = searchParams.get('createForLeaseId');
+    if (!rawLeaseId) return;
+    const leaseIdNum = Number(rawLeaseId);
+    if (!Number.isInteger(leaseIdNum) || leaseIdNum <= 0) return;
+    if (leases.length === 0 || units.length === 0) return;
+
+    const lease = leases.find((l) => l.id === leaseIdNum);
+    if (!lease) return;
+
+    autoOpenedFromQueryRef.current = true;
+    const unitMeters = meters
+      .filter((m) => m.unitId === lease.unitId)
+      .map((m) => ({
+        meterId: m.id,
+        meterType: m.meterType,
+        meterNumber: m.meterNumber,
+        readingValue: m.latestReading?.readingValue ?? 0,
+        measurementUnit: m.measurementUnit,
+        location: m.location ?? '',
+      }));
+
+    setEditing(null);
+    setForm({
+      unitId: String(lease.unitId),
+      leaseId: String(lease.id),
+      protocolType: 'move_in',
+      protocolDate: todayIsoDate(),
+      landlordRepresentative: property?.landlordName ?? '',
+      tenantNames: lease.tenants.map((t) => t.fullName).join(', '),
+      witnessNames: '',
+      keys: DEFAULT_KEYS.map((k) => ({ ...k })),
+      meters: unitMeters,
+      rooms: DEFAULT_ROOMS.map((r) => ({ ...r })),
+      inventory: [],
+      generalNotes: '',
+      agreements: '',
+      syncMeterReadings: true,
+    });
+    setModalOpen(true);
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('createForLeaseId');
+    setSearchParams(nextParams, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, leases, units, meters, property]);
 
   const openEdit = (p: HandoverProtocolDetail) => {
     setEditing(p);
@@ -217,6 +280,7 @@ export function HandoverProtocolsTab() {
       keys: p.keys.length > 0 ? p.keys : [],
       meters: p.meters.length > 0 ? p.meters : [],
       rooms: p.rooms.length > 0 ? p.rooms : [],
+      inventory: p.inventory.length > 0 ? p.inventory : [],
       generalNotes: p.generalNotes ?? '',
       agreements: p.agreements ?? '',
       syncMeterReadings: false,
@@ -251,6 +315,7 @@ export function HandoverProtocolsTab() {
       keys: form.keys.filter((k) => k.label.trim() !== ''),
       meters: form.meters.filter((m) => m.meterNumber.trim() !== ''),
       rooms: form.rooms.filter((r) => r.roomName.trim() !== ''),
+      inventory: form.inventory.filter((item) => item.itemName.trim() !== ''),
       generalNotes: form.generalNotes.trim() || null,
       agreements: form.agreements.trim() || null,
       syncMeterReadings: !editing && form.syncMeterReadings,
@@ -326,6 +391,7 @@ export function HandoverProtocolsTab() {
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       {p.keys.length} Schlüssel · {p.meters.length} Zähler · {p.rooms.length} Räume
+                      {p.inventory.length > 0 ? ` · ${p.inventory.length} Inventar` : ''}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
@@ -767,6 +833,143 @@ export function HandoverProtocolsTab() {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Inventar */}
+          <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                4. Mitvermietetes Inventar &amp; Ausstattung (optional)
+              </h3>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      inventory: [
+                        ...prev.inventory,
+                        ...KITCHEN_INVENTORY_TEMPLATE.map((item) => ({ ...item })),
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Einbauküche-Vorlage
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      inventory: [
+                        ...prev.inventory,
+                        { itemName: '', quantity: 1, brandModel: '', condition: 'good', notes: '' },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Position hinzufügen
+                </button>
+              </div>
+            </div>
+            {form.inventory.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                Keine Inventarpositionen erfasst (z. B. für Einbauküche oder Möbel).
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {form.inventory.map((item, idx) => (
+                  <div key={idx} className="grid gap-2 sm:grid-cols-12">
+                    <input
+                      type="text"
+                      aria-label={`Inventarbezeichnung Position ${idx + 1}`}
+                      placeholder="Gegenstand / Gerät"
+                      value={item.itemName}
+                      onChange={(e) => {
+                        const next = [...form.inventory];
+                        next[idx] = { ...item, itemName: e.target.value };
+                        setForm({ ...form, inventory: next });
+                      }}
+                      className="rounded border border-slate-300 px-2.5 py-1.5 text-xs sm:col-span-3"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      aria-label={`Anzahl Position ${idx + 1}`}
+                      placeholder="Anz."
+                      value={item.quantity}
+                      onChange={(e) => {
+                        const next = [...form.inventory];
+                        next[idx] = {
+                          ...item,
+                          quantity: Math.max(1, Number(e.target.value) || 1),
+                        };
+                        setForm({ ...form, inventory: next });
+                      }}
+                      className="rounded border border-slate-300 px-2 py-1.5 text-xs sm:col-span-1"
+                    />
+                    <input
+                      type="text"
+                      aria-label={`Hersteller oder Modell Position ${idx + 1}`}
+                      placeholder="Hersteller / Modell"
+                      value={item.brandModel ?? ''}
+                      onChange={(e) => {
+                        const next = [...form.inventory];
+                        next[idx] = { ...item, brandModel: e.target.value };
+                        setForm({ ...form, inventory: next });
+                      }}
+                      className="rounded border border-slate-300 px-2.5 py-1.5 text-xs sm:col-span-2"
+                    />
+                    <select
+                      aria-label={`Zustand Position ${idx + 1}`}
+                      value={item.condition}
+                      onChange={(e) => {
+                        const next = [...form.inventory];
+                        next[idx] = {
+                          ...item,
+                          condition: e.target.value as HandoverRoomCondition,
+                        };
+                        setForm({ ...form, inventory: next });
+                      }}
+                      className="rounded border border-slate-300 bg-white px-2 py-1.5 text-xs sm:col-span-2"
+                    >
+                      {ROOM_CONDITIONS.map((rc) => (
+                        <option key={rc} value={rc}>
+                          {HANDOVER_ROOM_CONDITION_LABELS[rc]}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      aria-label={`Bemerkungen Position ${idx + 1}`}
+                      placeholder="Bemerkung"
+                      value={item.notes ?? ''}
+                      onChange={(e) => {
+                        const next = [...form.inventory];
+                        next[idx] = { ...item, notes: e.target.value };
+                        setForm({ ...form, inventory: next });
+                      }}
+                      className="rounded border border-slate-300 px-2.5 py-1.5 text-xs sm:col-span-3"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Inventarposition ${idx + 1} entfernen`}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          inventory: form.inventory.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="flex items-center justify-center rounded text-slate-400 hover:text-rose-600 sm:col-span-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

@@ -214,6 +214,9 @@ export function DocumentCategoryBadge({ category }: { category: DocumentCategory
     insurance: 'border-violet-200 bg-violet-50 text-violet-700',
     tax: 'border-rose-200 bg-rose-50 text-rose-700',
     meter_reading: 'border-cyan-200 bg-cyan-50 text-cyan-800',
+    energy_certificate: 'border-lime-200 bg-lime-50 text-lime-800',
+    house_rules: 'border-teal-200 bg-teal-50 text-teal-800',
+    guide: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800',
     other: 'border-slate-200 bg-slate-100 text-slate-600',
   };
   return (
@@ -360,6 +363,11 @@ export function LetterTypeBadge({ type }: { type: LetterType }) {
     appointment_notice: 'border-indigo-200 bg-indigo-50 text-indigo-700',
     warning: 'border-orange-200 bg-orange-50 text-orange-800',
     privacy_notice: 'border-cyan-200 bg-cyan-50 text-cyan-800',
+    deposit_confirmation: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    welcome_info: 'border-teal-200 bg-teal-50 text-teal-800',
+    heating_ventilation_guide: 'border-sky-200 bg-sky-50 text-sky-800',
+    house_rules: 'border-violet-200 bg-violet-50 text-violet-800',
+    sepa_mandate: 'border-indigo-200 bg-indigo-50 text-indigo-800',
     general: 'border-slate-200 bg-slate-100 text-slate-700',
   };
   return (

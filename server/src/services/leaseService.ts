@@ -55,6 +55,8 @@ interface LeaseTenantJoinedRow {
   email: string | null;
   phone: string | null;
   mobile: string | null;
+  iban: string | null;
+  bic: string | null;
 }
 
 interface RentScheduleRow {
@@ -79,7 +81,8 @@ function hydrateLeases(db: DatabaseSync, rows: LeaseJoinedRow[]): LeaseDetail[] 
   const tenantRows = toPlainRows<LeaseTenantJoinedRow>(
     db
       .prepare(
-        `SELECT lt.lease_id, lt.tenant_id, lt.role, t.salutation, t.first_name, t.last_name, t.email, t.phone, t.mobile
+        `SELECT lt.lease_id, lt.tenant_id, lt.role, t.salutation, t.first_name, t.last_name,
+                t.email, t.phone, t.mobile, t.iban, t.bic
          FROM lease_tenants lt
          JOIN tenants t ON t.id = lt.tenant_id
          WHERE lt.lease_id IN (${placeholders})
@@ -107,6 +110,8 @@ function hydrateLeases(db: DatabaseSync, rows: LeaseJoinedRow[]): LeaseDetail[] 
       email: tr.email,
       phone: tr.phone,
       mobile: tr.mobile,
+      iban: tr.iban,
+      bic: tr.bic,
     });
     tenantsByLease.set(tr.lease_id, arr);
   }

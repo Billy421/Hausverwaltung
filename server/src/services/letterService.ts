@@ -310,9 +310,16 @@ export async function archiveLetterPdf(
   const letter = getLetter(db, letterId);
   const { buffer, filename } = await generateLetterPdfBuffer(db, letterId);
 
+  const archiveCategory =
+    letter.letterType === 'house_rules'
+      ? 'house_rules'
+      : letter.letterType === 'heating_ventilation_guide'
+        ? 'guide'
+        : 'correspondence';
+
   const doc = uploadDocument(db, documentsDir, {
     title: `${LETTER_TYPE_LABELS[letter.letterType]} – ${letter.recipientName} (${formatDateDe(letter.letterDate)})`,
-    category: 'correspondence',
+    category: archiveCategory,
     fileName: filename,
     mimeType: 'application/pdf',
     contentBase64: buffer.toString('base64'),

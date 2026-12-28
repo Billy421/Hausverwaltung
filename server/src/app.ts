@@ -182,7 +182,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerUnitRoutes(app, db);
   registerTenantRoutes(app, db);
   registerContactRoutes(app, db);
-  registerLeaseRoutes(app, db);
+  registerLeaseRoutes(app, db, documentsDir);
   registerPaymentRoutes(app, db);
   registerDepositRoutes(app, db);
   registerDunningRoutes(app, db);

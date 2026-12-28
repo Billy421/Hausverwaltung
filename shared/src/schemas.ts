@@ -286,6 +286,8 @@ export interface LeaseTenantInfo {
   email: string | null;
   phone: string | null;
   mobile: string | null;
+  iban: string | null;
+  bic: string | null;
 }
 
 export interface LeaseCurrentRent {
@@ -1056,6 +1058,9 @@ export const documentCategorySchema = z.enum([
   'insurance',
   'tax',
   'meter_reading',
+  'energy_certificate',
+  'house_rules',
+  'guide',
   'other',
 ]);
 export type DocumentCategory = z.infer<typeof documentCategorySchema>;
@@ -1704,6 +1709,15 @@ export const handoverRoomItemSchema = z.object({
 });
 export type HandoverRoomItem = z.infer<typeof handoverRoomItemSchema>;
 
+export const handoverInventoryItemSchema = z.object({
+  itemName: z.string().trim().min(1, 'Bezeichnung ist erforderlich.'),
+  quantity: z.number().int().min(1).default(1),
+  brandModel: z.string().trim().nullable().optional(),
+  condition: handoverRoomConditionSchema.default('good'),
+  notes: z.string().trim().nullable().optional(),
+});
+export type HandoverInventoryItem = z.infer<typeof handoverInventoryItemSchema>;
+
 export const createHandoverProtocolSchema = z.object({
   unitId: z.number().int().positive('Einheit ist erforderlich.'),
   leaseId: z.number().int().positive().nullable().optional(),
@@ -1715,6 +1729,7 @@ export const createHandoverProtocolSchema = z.object({
   keys: z.array(handoverKeyItemSchema).default([]),
   meters: z.array(handoverMeterItemSchema).default([]),
   rooms: z.array(handoverRoomItemSchema).default([]),
+  inventory: z.array(handoverInventoryItemSchema).default([]),
   generalNotes: z.string().trim().nullable().optional(),
   agreements: z.string().trim().nullable().optional(),
   syncMeterReadings: z.boolean().optional().default(false),
@@ -1740,6 +1755,7 @@ export interface HandoverProtocolDetail {
   keys: HandoverKeyItem[];
   meters: HandoverMeterItem[];
   rooms: HandoverRoomItem[];
+  inventory: HandoverInventoryItem[];
   generalNotes: string | null;
   agreements: string | null;
   documentId: number | null;
@@ -1755,6 +1771,11 @@ export const letterTypeSchema = z.enum([
   'appointment_notice',
   'warning',
   'privacy_notice',
+  'deposit_confirmation',
+  'welcome_info',
+  'heating_ventilation_guide',
+  'house_rules',
+  'sepa_mandate',
   'general',
 ]);
 export type LetterType = z.infer<typeof letterTypeSchema>;
@@ -1776,6 +1797,16 @@ export const letterMetadataSchema = z
     moveOutDate: z.string().nullable().optional(),
     currentAdvanceCents: nonNegativeCentsSchema.optional(),
     newAdvanceCents: nonNegativeCentsSchema.optional(),
+    depositExpectedCents: nonNegativeCentsSchema.optional(),
+    depositPaidCents: nonNegativeCentsSchema.optional(),
+    depositOpenCents: nonNegativeCentsSchema.optional(),
+    depositPaymentDate: z.string().nullable().optional(),
+    depositAccountInfo: z.string().trim().nullable().optional(),
+    creditorId: z.string().trim().nullable().optional(),
+    mandateReference: z.string().trim().nullable().optional(),
+    accountHolder: z.string().trim().nullable().optional(),
+    debtorIban: z.string().trim().nullable().optional(),
+    debtorBic: z.string().trim().nullable().optional(),
   })
   .passthrough()
   .nullable()
@@ -1827,6 +1858,61 @@ export interface LetterDetail {
   documentId: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export const moveInChecklistItemKeySchema = z.enum([
+  'lease_contract',
+  'energy_certificate',
+  'privacy_notice',
+  'landlord_certificate',
+  'deposit_confirmation',
+  'handover_protocol',
+  'house_rules',
+  'welcome_info',
+  'heating_ventilation_guide',
+  'manuals_and_smoke_detectors',
+  'sepa_mandate',
+]);
+export type MoveInChecklistItemKey = z.infer<typeof moveInChecklistItemKeySchema>;
+
+export const updateMoveInChecklistItemSchema = z.object({
+  isDone: z.boolean(),
+  doneDate: optionalIsoDateSchema,
+  notes: z.string().trim().max(500).nullable().optional(),
+});
+export type UpdateMoveInChecklistItemInput = z.infer<typeof updateMoveInChecklistItemSchema>;
+
+export interface MoveInChecklistDetectedSource {
+  kind: 'letter' | 'protocol' | 'document';
+  id: number;
+  label: string;
+  url: string;
+}
+
+export interface MoveInChecklistItemDetail {
+  itemKey: MoveInChecklistItemKey;
+  label: string;
+  hint: string;
+  isMandatory: boolean;
+  isDone: boolean;
+  doneDate: string | null;
+  notes: string | null;
+  actionKind: 'create_letter' | 'create_protocol' | 'upload_document';
+  actionLetterType?: LetterType;
+  actionDocumentCategory?: DocumentCategory;
+  detectedSource: MoveInChecklistDetectedSource | null;
+  updatedAt: string | null;
+}
+
+export interface LeaseMoveInChecklistSummary {
+  leaseId: number;
+  items: MoveInChecklistItemDetail[];
+  stats: {
+    totalCount: number;
+    doneCount: number;
+    mandatoryCount: number;
+    mandatoryDoneCount: number;
+  };
 }
 
 // =============================================================================

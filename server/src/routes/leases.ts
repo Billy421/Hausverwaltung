@@ -5,7 +5,9 @@ import {
   createLeaseSchema,
   createRentScheduleSchema,
   leaseStatusSchema,
+  moveInChecklistItemKeySchema,
   updateLeaseSchema,
+  updateMoveInChecklistItemSchema,
   updateRentScheduleSchema,
 } from '@hausverwaltung/shared';
 import { AppError } from '../errors.js';
@@ -19,6 +21,11 @@ import {
   updateLease,
   updateRentSchedule,
 } from '../services/leaseService.js';
+import {
+  getLeaseMoveInChecklist,
+  upsertLeaseMoveInChecklistItem,
+} from '../services/moveInChecklistService.js';
+import { buildLeaseMoveInPackageZip } from '../services/moveInPackageService.js';
 
 function parseId(raw: string): number {
   const n = Number(raw);
@@ -34,7 +41,11 @@ const listQuerySchema = z.object({
   search: z.string().optional(),
 });
 
-export function registerLeaseRoutes(app: FastifyInstance, db: DatabaseSync): void {
+export function registerLeaseRoutes(
+  app: FastifyInstance,
+  db: DatabaseSync,
+  documentsDir: string
+): void {
   app.get('/api/leases', async (request) => {
     const query = listQuerySchema.parse(request.query);
     return listLeases(db, query);
@@ -79,5 +90,27 @@ export function registerLeaseRoutes(app: FastifyInstance, db: DatabaseSync): voi
   app.delete('/api/leases/:id/rent-schedules/:scheduleId', async (request) => {
     const { id, scheduleId } = request.params as { id: string; scheduleId: string };
     return deleteRentSchedule(db, parseId(id), parseId(scheduleId));
+  });
+
+  app.get('/api/leases/:id/move-in-checklist', async (request) => {
+    const { id } = request.params as { id: string };
+    return getLeaseMoveInChecklist(db, parseId(id));
+  });
+
+  app.put('/api/leases/:id/move-in-checklist/:itemKey', async (request) => {
+    const { id, itemKey } = request.params as { id: string; itemKey: string };
+    const parsedKey = moveInChecklistItemKeySchema.parse(itemKey);
+    const body = updateMoveInChecklistItemSchema.parse(request.body);
+    return upsertLeaseMoveInChecklistItem(db, parseId(id), parsedKey, body);
+  });
+
+  app.get('/api/leases/:id/move-in-package', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { buffer, filename } = await buildLeaseMoveInPackageZip(db, documentsDir, parseId(id));
+    return reply
+      .header('Content-Type', 'application/zip')
+      .header('Content-Disposition', `attachment; filename="${filename}"`)
+      .header('Cache-Control', 'no-store')
+      .send(buffer);
   });
 }

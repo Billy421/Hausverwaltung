@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   Download,
   Eye,
@@ -28,6 +29,8 @@ import { isPreviewableMimeType, readFileAsBase64 } from '../../lib/fileUpload';
 export function DocumentsTab() {
   const queryClient = useQueryClient();
   const { showSuccess, showError } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoOpenedFromQueryRef = useRef(false);
 
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [unitFilter, setUnitFilter] = useState<string>('');
@@ -148,19 +151,41 @@ export function DocumentsTab() {
     },
   });
 
-  const openUploadModal = () => {
+  const openUploadModal = (overrides?: {
+    category?: DocumentCategory;
+    leaseId?: string;
+    unitId?: string;
+  }) => {
     setEditingDoc(null);
     setSelectedFile(null);
     setTitle('');
-    setCategory('invoice');
+    setCategory(overrides?.category ?? 'invoice');
     setDocumentDate(todayIsoDate());
-    setUnitId('');
+    setUnitId(overrides?.unitId ?? '');
     setExpenseId('');
-    setLeaseId('');
+    setLeaseId(overrides?.leaseId ?? '');
     setTenantId('');
     setNotes('');
     setUploadOpen(true);
   };
+
+  useEffect(() => {
+    if (autoOpenedFromQueryRef.current) return;
+    const rawCat = searchParams.get('uploadCategory') as DocumentCategory | null;
+    if (!rawCat || !(rawCat in DOCUMENT_CATEGORY_LABELS)) return;
+    autoOpenedFromQueryRef.current = true;
+    openUploadModal({
+      category: rawCat,
+      leaseId: searchParams.get('leaseId') ?? '',
+      unitId: searchParams.get('unitId') ?? '',
+    });
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('uploadCategory');
+    nextParams.delete('leaseId');
+    nextParams.delete('unitId');
+    setSearchParams(nextParams, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const openEditModal = (doc: DocumentDetail) => {
     setEditingDoc(doc);
@@ -228,7 +253,7 @@ export function DocumentsTab() {
 
         <button
           type="button"
-          onClick={openUploadModal}
+          onClick={() => openUploadModal()}
           className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
         >
           <Plus className="h-4 w-4" />
@@ -247,7 +272,7 @@ export function DocumentsTab() {
           action={
             <button
               type="button"
-              onClick={openUploadModal}
+              onClick={() => openUploadModal()}
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
             >
               <Plus className="h-4 w-4" />
@@ -415,6 +440,15 @@ export function DocumentsTab() {
                   </option>
                 ))}
               </select>
+              {(category === 'energy_certificate' ||
+                category === 'house_rules' ||
+                category === 'guide') && (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Tipp: Ohne Zuordnung zu einer einzelnen Einheit oder einem Vertrag gilt das
+                  Dokument für das gesamte Objekt und wird automatisch in Einzugspaketen
+                  berücksichtigt.
+                </p>
+              )}
             </div>
 
             <div>

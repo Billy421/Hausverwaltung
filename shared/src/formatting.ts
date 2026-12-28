@@ -23,6 +23,7 @@ import type {
   MaintenanceStatus,
   MeterReadingType,
   MeterType,
+  MoveInChecklistItemKey,
   TenantRole,
   UnitStatus,
   UnitType,
@@ -303,6 +304,9 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   insurance: 'Versicherung',
   tax: 'Steuer / Anlage V',
   meter_reading: 'Zählerablesung',
+  energy_certificate: 'Energieausweis',
+  house_rules: 'Hausordnung',
+  guide: 'Merkblatt / Anleitung',
   other: 'Sonstiges',
 };
 
@@ -450,8 +454,125 @@ export const LETTER_TYPE_LABELS: Record<LetterType, string> = {
   appointment_notice: 'Terminankündigung (Handwerker)',
   warning: 'Abmahnung / Hausordnung',
   privacy_notice: 'Datenschutzinformation (Art. 13 DSGVO)',
+  deposit_confirmation: 'Kautionsbestätigung (§ 551 BGB)',
+  welcome_info: 'Willkommens- & Einzugs-Infoblatt',
+  heating_ventilation_guide: 'Merkblatt Heizen & Lüften',
+  house_rules: 'Hausordnung',
+  sepa_mandate: 'SEPA-Lastschriftmandat',
   general: 'Allgemeines Schreiben',
 };
+
+export interface MoveInChecklistDefinition {
+  itemKey: MoveInChecklistItemKey;
+  label: string;
+  hint: string;
+  isMandatory: boolean;
+  actionKind: 'create_letter' | 'create_protocol' | 'upload_document';
+  actionLetterType?: LetterType;
+  actionDocumentCategory?: DocumentCategory;
+  sortOrder: number;
+}
+
+export const MOVE_IN_CHECKLIST_DEFINITIONS: MoveInChecklistDefinition[] = [
+  {
+    itemKey: 'lease_contract',
+    label: 'Mietvertrag (beiderseits unterzeichnet)',
+    hint: 'Unterzeichnetes Vertragsexemplar archivieren bzw. dem Mieter aushändigen.',
+    isMandatory: true,
+    actionKind: 'upload_document',
+    actionDocumentCategory: 'lease_contract',
+    sortOrder: 10,
+  },
+  {
+    itemKey: 'energy_certificate',
+    label: 'Energieausweis (§ 80 Abs. 4 GEG)',
+    hint: 'Bei Besichtigung vorlegen und unverzüglich nach Vertragsschluss als Kopie übergeben.',
+    isMandatory: true,
+    actionKind: 'upload_document',
+    actionDocumentCategory: 'energy_certificate',
+    sortOrder: 20,
+  },
+  {
+    itemKey: 'privacy_notice',
+    label: 'Datenschutzinformation (Art. 13 DSGVO)',
+    hint: 'Information über Datenverarbeitung, Speicherdauer und Betroffenenrechte bei Vertragsschluss.',
+    isMandatory: true,
+    actionKind: 'create_letter',
+    actionLetterType: 'privacy_notice',
+    sortOrder: 30,
+  },
+  {
+    itemKey: 'landlord_certificate',
+    label: 'Wohnungsgeberbestätigung (§ 19 BMG)',
+    hint: 'Spätestens 2 Wochen nach Einzug schriftlich oder elektronisch aushändigen.',
+    isMandatory: true,
+    actionKind: 'create_letter',
+    actionLetterType: 'landlord_certificate',
+    sortOrder: 40,
+  },
+  {
+    itemKey: 'deposit_confirmation',
+    label: 'Kautionsbestätigung / Anlagenachweis (§ 551 BGB)',
+    hint: 'Quittung bei Einzahlung bzw. Nachweis über insolvenzfeste Verwahrung der Kaution.',
+    isMandatory: true,
+    actionKind: 'create_letter',
+    actionLetterType: 'deposit_confirmation',
+    sortOrder: 50,
+  },
+  {
+    itemKey: 'handover_protocol',
+    label: 'Wohnungsübergabeprotokoll (Einzug)',
+    hint: 'Zustand der Räume, Mängel, Schlüsselanzahl, Zählerstände und optional Inventarliste.',
+    isMandatory: false,
+    actionKind: 'create_protocol',
+    sortOrder: 60,
+  },
+  {
+    itemKey: 'house_rules',
+    label: 'Hausordnung',
+    hint: 'Bei Vertragsschluss aushändigen und einbeziehen, damit Pflichten verbindlich gelten.',
+    isMandatory: false,
+    actionKind: 'create_letter',
+    actionLetterType: 'house_rules',
+    sortOrder: 70,
+  },
+  {
+    itemKey: 'welcome_info',
+    label: 'Willkommens- & Einzugs-Infoblatt',
+    hint: 'Kontakte, Zählernummern/-standorte, Bankverbindung und Hinweise rund ums Haus.',
+    isMandatory: false,
+    actionKind: 'create_letter',
+    actionLetterType: 'welcome_info',
+    sortOrder: 80,
+  },
+  {
+    itemKey: 'heating_ventilation_guide',
+    label: 'Merkblatt „Richtig Heizen & Lüften“',
+    hint: 'Praxis-Hinweise zur Schimmelprävention und zum energieeffizienten Heizen.',
+    isMandatory: false,
+    actionKind: 'create_letter',
+    actionLetterType: 'heating_ventilation_guide',
+    sortOrder: 90,
+  },
+  {
+    itemKey: 'manuals_and_smoke_detectors',
+    label: 'Bedienungsanleitungen & Rauchwarnmelder',
+    hint: 'Anleitungen (z. B. Heizung, Küche, Rauchmelder) inkl. Wartungszuständigkeit.',
+    isMandatory: false,
+    actionKind: 'upload_document',
+    actionDocumentCategory: 'guide',
+    sortOrder: 100,
+  },
+  {
+    itemKey: 'sepa_mandate',
+    label: 'SEPA-Lastschriftmandat',
+    hint: 'Nur erforderlich, sofern die Miete per Lastschrift eingezogen werden soll.',
+    isMandatory: false,
+    actionKind: 'create_letter',
+    actionLetterType: 'sepa_mandate',
+    sortOrder: 110,
+  },
+];
 
 export const LETTER_STATUS_LABELS: Record<LetterStatus, string> = {
   draft: 'Entwurf',
