@@ -31,7 +31,7 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
       'heizungswartung',
       'rauchmelder',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-28',
     sections: [
       {
         id: 'tickets',
@@ -47,6 +47,10 @@ export const OPERATIONS_TOPICS: HelpTopic[] = [
           {
             label: 'Status & Priorität',
             text: 'Filtern Sie nach offenen, in Bearbeitung befindlichen oder erledigten Tickets und priorisieren Sie dringende Mängel.',
+          },
+          {
+            label: 'Schadensfotos',
+            text: 'Verknüpfte Schadensfotos (z. B. direkt vor Ort mit der Android-App „HV Mobil“ aufgenommen) erscheinen im Bearbeitungsdialog des jeweiligen Tickets.',
           },
         ],
       },

@@ -66,6 +66,7 @@ import type {
   MeterWithReadings,
   MonthlyRentOverview,
   MoveInChecklistItemKey,
+  NetworkInfoResponse,
   OverdueLeaseSummary,
   PrefillExternalCostsInput,
   Property,
@@ -401,6 +402,7 @@ export const api = {
     return { blob, filename };
   },
 
+  getNetworkInfo: () => request<NetworkInfoResponse>('/api/system/network-info'),
   seedDemoData: () =>
     request<{ createdUnits: number; createdTenants: number; createdLeases: number }>(
       '/api/system/seed-demo',
@@ -570,6 +572,8 @@ export const api = {
     unitId?: number;
     leaseId?: number;
     tenantId?: number;
+    meterReadingId?: number;
+    maintenanceTicketId?: number;
     search?: string;
   }) => {
     const params = new URLSearchParams();
@@ -578,6 +582,10 @@ export const api = {
     if (filters?.unitId) params.set('unitId', String(filters.unitId));
     if (filters?.leaseId) params.set('leaseId', String(filters.leaseId));
     if (filters?.tenantId) params.set('tenantId', String(filters.tenantId));
+    if (filters?.meterReadingId) params.set('meterReadingId', String(filters.meterReadingId));
+    if (filters?.maintenanceTicketId) {
+      params.set('maintenanceTicketId', String(filters.maintenanceTicketId));
+    }
     if (filters?.search) params.set('search', filters.search);
     const qs = params.toString();
     return request<DocumentDetail[]>(`/api/documents${qs ? `?${qs}` : ''}`);

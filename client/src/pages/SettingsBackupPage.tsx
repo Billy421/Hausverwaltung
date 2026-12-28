@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  Smartphone,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -113,6 +114,11 @@ export function SettingsBackupPage() {
   const { data: backupStatus } = useQuery({
     queryKey: ['backup-status'],
     queryFn: api.getBackupStatus,
+  });
+
+  const { data: networkInfo } = useQuery({
+    queryKey: ['network-info'],
+    queryFn: api.getNetworkInfo,
   });
 
   const { data: safetyBackups = [] } = useQuery({
@@ -1252,6 +1258,65 @@ export function SettingsBackupPage() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Mobiler Zugriff (Android-App) */}
+      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
+            <Smartphone className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              Mobiler Zugriff (Android-App „HV Mobil“)
+            </h2>
+            <p className="text-sm text-slate-500">
+              Verbindungsinformationen für die Android-App im Heimnetz oder über VPN (z. B. Tailscale, WireGuard, Fritz!Box-VPN).
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-3 text-sm text-slate-700">
+          {networkInfo?.isLoopbackOnly && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Der Server ist aktuell nur lokal gebunden (<code>{networkInfo.host}</code>). Starten Sie
+                die Hausverwaltung über <code>start-lan.bat</code> (oder <code>HOST=0.0.0.0</code>), damit
+                die Android-App über LAN/VPN darauf zugreifen kann.
+              </span>
+            </div>
+          )}
+
+          {!authStatus?.enabled && (
+            <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Empfehlung: Aktivieren Sie oben den Passwortschutz, bevor Sie den Server im Heimnetz oder
+                VPN freigeben.
+              </span>
+            </div>
+          )}
+
+          <div>
+            <p className="text-xs font-medium text-slate-500">Erkannte LAN- / VPN-Adressen</p>
+            {networkInfo && networkInfo.urls.length > 0 ? (
+              <ul className="mt-1.5 space-y-1">
+                {networkInfo.urls.map((url) => (
+                  <li key={url}>
+                    <code className="rounded bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-900">
+                      {url}
+                    </code>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">
+                Keine privaten IPv4-Adressen erkannt.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Nativer Bestätigungsdialog für Wiederherstellung */}

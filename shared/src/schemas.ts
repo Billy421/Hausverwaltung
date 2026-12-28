@@ -1058,6 +1058,7 @@ export const documentCategorySchema = z.enum([
   'insurance',
   'tax',
   'meter_reading',
+  'maintenance',
   'energy_certificate',
   'house_rules',
   'guide',
@@ -1083,6 +1084,8 @@ export const uploadDocumentSchema = z.object({
   unitId: z.number().int().positive().nullable().optional(),
   leaseId: z.number().int().positive().nullable().optional(),
   tenantId: z.number().int().positive().nullable().optional(),
+  meterReadingId: z.number().int().positive().nullable().optional(),
+  maintenanceTicketId: z.number().int().positive().nullable().optional(),
   notes: z.string().trim().nullable().optional(),
 });
 export type UploadDocumentInput = z.infer<typeof uploadDocumentSchema>;
@@ -1095,6 +1098,8 @@ export const updateDocumentSchema = z.object({
   unitId: z.number().int().positive().nullable().optional(),
   leaseId: z.number().int().positive().nullable().optional(),
   tenantId: z.number().int().positive().nullable().optional(),
+  meterReadingId: z.number().int().positive().nullable().optional(),
+  maintenanceTicketId: z.number().int().positive().nullable().optional(),
   notes: z.string().trim().nullable().optional(),
 });
 export type UpdateDocumentInput = z.infer<typeof updateDocumentSchema>;
@@ -1117,6 +1122,9 @@ export interface DocumentDetail {
   leaseLabel: string | null;
   tenantId: number | null;
   tenantName: string | null;
+  meterReadingId: number | null;
+  maintenanceTicketId: number | null;
+  maintenanceTicketTitle: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -2089,10 +2097,32 @@ export interface AuthStatus {
   updatedAt: string | null;
 }
 
+export interface AuthLoginResponse {
+  enabled: boolean;
+  authenticated: boolean;
+  token?: string;
+}
+
+export interface NetworkInfoResponse {
+  host: string;
+  port: number;
+  urls: string[];
+  isLoopbackOnly: boolean;
+}
+
 export const authLoginSchema = z.object({
   password: z.string().min(1, 'Passwort ist erforderlich.'),
+  returnToken: z.boolean().optional(),
+  mobileSession: z.boolean().optional(),
 });
 export type AuthLoginInput = z.infer<typeof authLoginSchema>;
+
+export const authLogoutSchema = z
+  .object({
+    scope: z.enum(['device', 'all']).optional(),
+  })
+  .optional();
+export type AuthLogoutInput = z.infer<typeof authLogoutSchema>;
 
 export const authSetupSchema = z.object({
   password: z

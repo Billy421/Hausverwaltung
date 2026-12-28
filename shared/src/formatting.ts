@@ -304,6 +304,7 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   insurance: 'Versicherung',
   tax: 'Steuer / Anlage V',
   meter_reading: 'Zählerablesung',
+  maintenance: 'Instandhaltung / Schaden',
   energy_certificate: 'Energieausweis',
   house_rules: 'Hausordnung',
   guide: 'Merkblatt / Anleitung',

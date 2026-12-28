@@ -43,6 +43,9 @@ interface DocumentJoinedRow {
   tenant_id: number | null;
   tenant_first_name: string | null;
   tenant_last_name: string | null;
+  meter_reading_id: number | null;
+  maintenance_ticket_id: number | null;
+  maintenance_ticket_title: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -74,6 +77,9 @@ function mapDocumentRow(row: DocumentJoinedRow): DocumentDetail {
     leaseLabel,
     tenantId: row.tenant_id,
     tenantName,
+    meterReadingId: row.meter_reading_id,
+    maintenanceTicketId: row.maintenance_ticket_id,
+    maintenanceTicketTitle: row.maintenance_ticket_title,
     notes: row.notes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -88,13 +94,15 @@ const DOCUMENT_SELECT = `
          lu.code AS lease_unit_code,
          l.start_date AS lease_start_date,
          t.first_name AS tenant_first_name,
-         t.last_name AS tenant_last_name
+         t.last_name AS tenant_last_name,
+         mt.title AS maintenance_ticket_title
   FROM documents d
   LEFT JOIN expenses e ON e.id = d.expense_id
   LEFT JOIN units u ON u.id = d.unit_id
   LEFT JOIN leases l ON l.id = d.lease_id
   LEFT JOIN units lu ON lu.id = l.unit_id
   LEFT JOIN tenants t ON t.id = d.tenant_id
+  LEFT JOIN maintenance_tickets mt ON mt.id = d.maintenance_ticket_id
 `;
 
 function validateDocumentLinks(
@@ -104,6 +112,8 @@ function validateDocumentLinks(
     unitId: number | null;
     leaseId: number | null;
     tenantId: number | null;
+    meterReadingId: number | null;
+    maintenanceTicketId: number | null;
   }
 ): void {
   if (links.expenseId !== null) {
@@ -124,6 +134,18 @@ function validateDocumentLinks(
   if (links.tenantId !== null) {
     if (!db.prepare('SELECT id FROM tenants WHERE id = ?').get(links.tenantId)) {
       throw new AppError(404, 'Verknüpfter Mieter nicht gefunden.');
+    }
+  }
+  if (links.meterReadingId !== null) {
+    if (!db.prepare('SELECT id FROM meter_readings WHERE id = ?').get(links.meterReadingId)) {
+      throw new AppError(404, 'Verknüpfte Zählerablesung nicht gefunden.');
+    }
+  }
+  if (links.maintenanceTicketId !== null) {
+    if (
+      !db.prepare('SELECT id FROM maintenance_tickets WHERE id = ?').get(links.maintenanceTicketId)
+    ) {
+      throw new AppError(404, 'Verknüpftes Reparatur-Ticket nicht gefunden.');
     }
   }
 }
@@ -160,6 +182,8 @@ export function listDocuments(
     unitId?: number;
     leaseId?: number;
     tenantId?: number;
+    meterReadingId?: number;
+    maintenanceTicketId?: number;
     search?: string;
   }
 ): DocumentDetail[] {
@@ -185,6 +209,14 @@ export function listDocuments(
   if (filters?.tenantId !== undefined) {
     conditions.push('d.tenant_id = ?');
     params.push(filters.tenantId);
+  }
+  if (filters?.meterReadingId !== undefined) {
+    conditions.push('d.meter_reading_id = ?');
+    params.push(filters.meterReadingId);
+  }
+  if (filters?.maintenanceTicketId !== undefined) {
+    conditions.push('d.maintenance_ticket_id = ?');
+    params.push(filters.maintenanceTicketId);
   }
   if (filters?.search && filters.search.trim() !== '') {
     const term = `%${filters.search.trim()}%`;
@@ -234,6 +266,8 @@ export function uploadDocument(
     unitId: input.unitId ?? null,
     leaseId: input.leaseId ?? null,
     tenantId: input.tenantId ?? null,
+    meterReadingId: input.meterReadingId ?? null,
+    maintenanceTicketId: input.maintenanceTicketId ?? null,
   };
   validateDocumentLinks(db, links);
 
@@ -248,8 +282,9 @@ export function uploadDocument(
         `INSERT INTO documents (
           title, category, original_filename, stored_filename, mime_type,
           file_size_bytes, sha256, document_date,
-          expense_id, unit_id, lease_id, tenant_id, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          expense_id, unit_id, lease_id, tenant_id, meter_reading_id, maintenance_ticket_id,
+          notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.title,
@@ -264,6 +299,8 @@ export function uploadDocument(
         links.unitId,
         links.leaseId,
         links.tenantId,
+        links.meterReadingId,
+        links.maintenanceTicketId,
         input.notes ?? null,
         now,
         now
@@ -291,6 +328,12 @@ export function updateDocument(
     unitId: input.unitId !== undefined ? input.unitId : existing.unitId,
     leaseId: input.leaseId !== undefined ? input.leaseId : existing.leaseId,
     tenantId: input.tenantId !== undefined ? input.tenantId : existing.tenantId,
+    meterReadingId:
+      input.meterReadingId !== undefined ? input.meterReadingId : existing.meterReadingId,
+    maintenanceTicketId:
+      input.maintenanceTicketId !== undefined
+        ? input.maintenanceTicketId
+        : existing.maintenanceTicketId,
   };
   validateDocumentLinks(db, links);
 
@@ -304,6 +347,8 @@ export function updateDocument(
       unit_id = ?,
       lease_id = ?,
       tenant_id = ?,
+      meter_reading_id = ?,
+      maintenance_ticket_id = ?,
       notes = ?,
       updated_at = ?
     WHERE id = ?`
@@ -315,6 +360,8 @@ export function updateDocument(
     links.unitId,
     links.leaseId,
     links.tenantId,
+    links.meterReadingId,
+    links.maintenanceTicketId,
     input.notes !== undefined ? input.notes : existing.notes,
     now,
     id

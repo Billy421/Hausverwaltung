@@ -35,6 +35,8 @@ export function registerDocumentRoutes(
       unitId?: string;
       leaseId?: string;
       tenantId?: string;
+      meterReadingId?: string;
+      maintenanceTicketId?: string;
       search?: string;
     };
 
@@ -43,6 +45,12 @@ export function registerDocumentRoutes(
     const unitId = query.unitId ? parsePositiveId(query.unitId, 'Einheiten-ID') : undefined;
     const leaseId = query.leaseId ? parsePositiveId(query.leaseId, 'Vertrags-ID') : undefined;
     const tenantId = query.tenantId ? parsePositiveId(query.tenantId, 'Mieter-ID') : undefined;
+    const meterReadingId = query.meterReadingId
+      ? parsePositiveId(query.meterReadingId, 'Ablesungs-ID')
+      : undefined;
+    const maintenanceTicketId = query.maintenanceTicketId
+      ? parsePositiveId(query.maintenanceTicketId, 'Ticket-ID')
+      : undefined;
 
     return listDocuments(db, {
       category,
@@ -50,6 +58,8 @@ export function registerDocumentRoutes(
       unitId,
       leaseId,
       tenantId,
+      meterReadingId,
+      maintenanceTicketId,
       search: query.search,
     });
   });

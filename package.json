@@ -6,17 +6,21 @@
   "workspaces": [
     "shared",
     "server",
-    "client"
+    "client",
+    "mobile"
   ],
   "scripts": {
     "build:shared": "npm run build -w shared",
-    "build": "npm run build -w shared && npm run build -w client && npm run build -w server",
+    "build:mobile": "npm run build -w shared && npm run build -w mobile",
+    "build": "npm run build -w shared && npm run build -w client && npm run build -w server && npm run build -w mobile",
     "build:exe": "npm run build && node scripts/build-exe.mjs",
     "dev": "npm run build -w shared && concurrently -n shared,server,client -c cyan,green,magenta \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",
+    "dev:mobile": "npm run dev -w mobile",
     "start": "node server/dist/index.js",
-    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client && npm run typecheck -w mobile",
     "check:help": "tsx scripts/check-help-sync.ts",
-    "test": "npm run check:help && npm run test -w shared && npm run test -w server && npm run test -w client",
+    "test:mobile": "npm run test -w mobile",
+    "test": "npm run check:help && npm run test -w shared && npm run test -w server && npm run test -w client && npm run test -w mobile",
     "test:coverage": "npm run test:coverage -w shared && npm run test:coverage -w server && npm run test:coverage -w client",
     "seed": "npm run build -w shared && npm run seed -w server",
     "import:immocloud": "npm run build -w shared && npm run import:immocloud -w server --"

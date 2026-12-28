@@ -116,7 +116,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'einstellungen',
       'manifest',
     ],
-    lastUpdated: '2026-12-22',
+    lastUpdated: '2026-12-28',
     sections: [
       {
         id: 'darstellung',
@@ -200,6 +200,15 @@ export const CLOSING_TOPICS: HelpTopic[] = [
             text: 'Ist der Server bzw. der Anmeldestatus nicht erreichbar, bleibt die Anwendung aus Sicherheitsgründen gesperrt und bietet eine Schaltfläche „Erneut versuchen“.',
           },
         ],
+      },
+      {
+        id: 'mobiler-zugriff',
+        heading: 'Mobiler Zugriff (Android-App „HV Mobil“)',
+        paragraphs: [
+          'Im Abschnitt „Mobiler Zugriff (Android-App)“ sehen Sie die erkannten LAN- und VPN-Adressen dieses Rechners (z. B. Heimnetz-IP oder Tailscale-Adresse) für die Einrichtung von HV Mobil.',
+          'Starten Sie den Server bei Bedarf über start-lan.bat (HOST=0.0.0.0), damit das Smartphone über WLAN oder VPN (z. B. Tailscale, WireGuard, Fritz!Box-VPN) zugreifen kann. Die mobile App authentifiziert sich über ein separates Bearer-Token, sodass ein Abmelden am Smartphone die Desktop-Sitzung nicht beendet.',
+        ],
+        tip: 'Aktivieren Sie vor der Freigabe im Heimnetz oder VPN unbedingt den Passwortschutz.',
       },
     ],
     relatedTopicIds: ['schnellstart', 'ausgaben'],

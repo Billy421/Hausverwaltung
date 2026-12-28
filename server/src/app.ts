@@ -98,6 +98,9 @@ function isAllowedCorsOrigin(origin: string): boolean {
   } catch {
     return false;
   }
+  if (parsed.protocol === 'capacitor:' && parsed.hostname === 'localhost') {
+    return true;
+  }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return false;
   }
@@ -145,7 +148,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     if (!pathname.startsWith('/api/') || PUBLIC_API_PATHS.has(pathname)) {
       return;
     }
-    if (isAuthEnabled(db) && !isRequestAuthenticated(db, request.headers.cookie)) {
+    if (
+      isAuthEnabled(db) &&
+      !isRequestAuthenticated(db, request.headers.cookie, request.headers.authorization)
+    ) {
       return reply.status(401).send({ error: 'Anmeldung erforderlich.' });
     }
   });

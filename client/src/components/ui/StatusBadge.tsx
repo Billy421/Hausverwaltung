@@ -214,6 +214,7 @@ export function DocumentCategoryBadge({ category }: { category: DocumentCategory
     insurance: 'border-violet-200 bg-violet-50 text-violet-700',
     tax: 'border-rose-200 bg-rose-50 text-rose-700',
     meter_reading: 'border-cyan-200 bg-cyan-50 text-cyan-800',
+    maintenance: 'border-amber-200 bg-amber-50 text-amber-800',
     energy_certificate: 'border-lime-200 bg-lime-50 text-lime-800',
     house_rules: 'border-teal-200 bg-teal-50 text-teal-800',
     guide: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800',

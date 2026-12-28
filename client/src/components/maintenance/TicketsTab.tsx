@@ -189,6 +189,12 @@ export function TicketsTab() {
     });
   }, [tickets, statusFilter, priorityFilter, unitFilter, contactFilter, search]);
 
+  const { data: ticketDocuments = [] } = useQuery({
+    queryKey: ['documents', 'maintenanceTicket', editing?.id],
+    queryFn: () => api.listDocuments({ maintenanceTicketId: editing!.id }),
+    enabled: modalOpen && Boolean(editing),
+  });
+
   const saveMutation = useMutation({
     mutationFn: (payload: CreateMaintenanceTicketInput) =>
       editing
@@ -802,6 +808,29 @@ export function TicketsTab() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
             />
           </div>
+
+          {editing && ticketDocuments.length > 0 && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="mb-2 text-xs font-semibold text-slate-700">
+                Verknüpfte Schadensfotos &amp; Dokumente ({ticketDocuments.length})
+              </p>
+              <ul className="space-y-1.5">
+                {ticketDocuments.map((doc) => (
+                  <li key={doc.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate text-slate-700">{doc.title}</span>
+                    <a
+                      href={api.getDocumentFileUrl(doc.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 font-medium text-emerald-700 hover:underline"
+                    >
+                      Öffnen
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 border-t border-slate-200 pt-4">
             <button

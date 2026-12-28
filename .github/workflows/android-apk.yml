@@ -1,0 +1,55 @@
+name: Android APK bauen (HV Mobil)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'mobile/**'
+      - 'shared/**'
+      - '.github/workflows/android-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Java 21 (Temurin) einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Shared & Mobile Web-App bauen
+        run: |
+          npm run build -w shared
+          npm run build -w mobile
+
+      - name: Capacitor Android synchronisieren
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Debug-APK bauen
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: APK als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: hv-mobil-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

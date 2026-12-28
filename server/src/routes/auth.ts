@@ -4,6 +4,7 @@ import {
   authChangePasswordSchema,
   authDisableSchema,
   authLoginSchema,
+  authLogoutSchema,
   authSetupSchema,
 } from '@hausverwaltung/shared';
 import {
@@ -15,6 +16,7 @@ import {
   isAuthEnabled,
   isRequestAuthenticated,
   loginWithPassword,
+  MOBILE_SESSION_TTL_SECONDS,
   revokeAllSessions,
   setupPassword,
 } from '../services/authService.js';
@@ -27,19 +29,45 @@ function isHttpsRequest(request: FastifyRequest): boolean {
 
 export function registerAuthRoutes(app: FastifyInstance, db: DatabaseSync): void {
   app.get('/api/auth/status', async (request) => {
-    return getAuthStatus(db, request.headers.cookie);
+    return getAuthStatus(db, request.headers.cookie, request.headers.authorization);
   });
 
   app.post('/api/auth/login', async (request, reply) => {
     const input = authLoginSchema.parse(request.body);
-    const { token } = await loginWithPassword(db, input.password, request.ip || 'global');
+    const wantsBearer =
+      input.returnToken === true ||
+      input.mobileSession === true ||
+      String(request.headers['x-auth-mode'] ?? '').toLowerCase() === 'bearer';
+    const ttlSeconds = wantsBearer ? MOBILE_SESSION_TTL_SECONDS : undefined;
+    const { token } = await loginWithPassword(
+      db,
+      input.password,
+      request.ip || 'global',
+      ttlSeconds
+    );
     return reply
       .header('Set-Cookie', buildSessionCookieHeader(token, isHttpsRequest(request)))
-      .send({ enabled: true, authenticated: true });
+      .send(
+        wantsBearer
+          ? { enabled: true, authenticated: true, token }
+          : { enabled: true, authenticated: true }
+      );
   });
 
   app.post('/api/auth/logout', async (request, reply) => {
-    if (isAuthEnabled(db) && isRequestAuthenticated(db, request.headers.cookie)) {
+    const query = (request.query as { scope?: string } | undefined) ?? {};
+    const parsedBody = authLogoutSchema.safeParse(request.body);
+    const scope = parsedBody.success && parsedBody.data?.scope
+      ? parsedBody.data.scope
+      : query.scope === 'device'
+        ? 'device'
+        : 'all';
+
+    if (
+      scope !== 'device' &&
+      isAuthEnabled(db) &&
+      isRequestAuthenticated(db, request.headers.cookie, request.headers.authorization)
+    ) {
       revokeAllSessions(db);
     }
     return reply

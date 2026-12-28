@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Erlaubt unverschlüsseltes HTTP für Heimnetz- und VPN-Zugriffe (LAN / Tailscale / WireGuard).
+         Hinweis: Android erlaubt hier keine CIDR-Bereiche wie 192.168.0.0/16.
+         Nutzen Sie HTTP ausschließlich im vertrauenswürdigen Heimnetz oder über ein verschlüsseltes VPN. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

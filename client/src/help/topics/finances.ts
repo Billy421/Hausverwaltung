@@ -37,7 +37,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       'pdf',
       'din 5008',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-28',
     sections: [
       {
         id: 'sollstellungen',
@@ -224,7 +224,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       'warmwasser',
       'hauptzähler',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-28',
     sections: [
       {
         id: 'zaehler-anlegen',
@@ -238,6 +238,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
         heading: 'Ablesungen erfassen',
         paragraphs: [
           'Dokumentieren Sie Zählerstände zu festen Stichtagen (z. B. Jahresende) sowie bei jedem Ein- und Auszug. Die Verbrauchsdifferenzen werden automatisch aus den aufeinanderfolgenden Ständen berechnet.',
+          'Zählerfotos, die über die Android-App „HV Mobil“ aufgenommen wurden, werden direkt an der jeweiligen Ablesung verknüpft und können im Ablesungsverlauf geöffnet werden.',
         ],
         tip: 'Erfassen Sie bei einem Zählerwechsel die Abschlussablesung des alten Zählers und legen Sie für den neuen Zähler einen separaten Eintrag mit dem Startstand an.',
       },
@@ -280,7 +281,7 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       'abrechnung',
       'pdf',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-28',
     sections: [
       {
         id: 'ablauf',

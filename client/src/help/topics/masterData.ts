@@ -82,7 +82,7 @@ export const MASTER_DATA_TOPICS: HelpTopic[] = [
       'notizen',
       'mitmieter',
     ],
-    lastUpdated: '2026-12-19',
+    lastUpdated: '2026-12-28',
     sections: [
       {
         id: 'stammdaten',

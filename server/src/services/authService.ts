@@ -12,6 +12,7 @@ const KEY_UPDATED_AT = 'auth_updated_at';
 
 const SESSION_COOKIE_NAME = 'hv_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 Tage
+export const MOBILE_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 Tage
 const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_MAX_FAILED_ATTEMPTS = 10;
 
@@ -111,16 +112,27 @@ function signPayload(payloadB64: string, secret: string): string {
   return crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
 }
 
-function createSessionToken(secret: string, version: string): string {
+function createSessionToken(
+  secret: string,
+  version: string,
+  ttlSeconds = SESSION_TTL_SECONDS
+): string {
   const nowSec = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
     iat: nowSec,
-    exp: nowSec + SESSION_TTL_SECONDS,
+    exp: nowSec + ttlSeconds,
     v: version,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = signPayload(payloadB64, secret);
   return `${payloadB64}.${sig}`;
+}
+
+export function extractBearerToken(authHeader: string | undefined): string | null {
+  if (!authHeader) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  const token = match?.[1]?.trim();
+  return token ? token : null;
 }
 
 export function parseCookieHeader(cookieHeader: string | undefined): Record<string, string> {
@@ -167,23 +179,14 @@ export function isAuthEnabled(db: DatabaseSync): boolean {
   return getSetting(db, KEY_ENABLED) === 'true' && Boolean(getSetting(db, KEY_HASH));
 }
 
-export function isRequestAuthenticated(
-  db: DatabaseSync,
-  cookieHeader: string | undefined
-): boolean {
-  if (!isAuthEnabled(db)) {
-    return true;
+function verifySessionToken(db: DatabaseSync, token: string | undefined | null): boolean {
+  if (!token) {
+    return false;
   }
 
   const secret = getSetting(db, KEY_SECRET);
   const version = getSetting(db, KEY_UPDATED_AT);
   if (!secret || !version) {
-    return false;
-  }
-
-  const cookies = parseCookieHeader(cookieHeader);
-  const token = cookies[SESSION_COOKIE_NAME];
-  if (!token) {
     return false;
   }
 
@@ -219,15 +222,34 @@ export function isRequestAuthenticated(
   }
 }
 
+export function isRequestAuthenticated(
+  db: DatabaseSync,
+  cookieHeader: string | undefined,
+  authHeader?: string | undefined
+): boolean {
+  if (!isAuthEnabled(db)) {
+    return true;
+  }
+
+  const cookies = parseCookieHeader(cookieHeader);
+  if (verifySessionToken(db, cookies[SESSION_COOKIE_NAME])) {
+    return true;
+  }
+
+  const bearerToken = extractBearerToken(authHeader);
+  return verifySessionToken(db, bearerToken);
+}
+
 export function getAuthStatus(
   db: DatabaseSync,
-  cookieHeader: string | undefined
+  cookieHeader: string | undefined,
+  authHeader?: string | undefined
 ): AuthStatus {
   const enabled = isAuthEnabled(db);
   const updatedAt = getSetting(db, KEY_UPDATED_AT);
   return {
     enabled,
-    authenticated: enabled ? isRequestAuthenticated(db, cookieHeader) : true,
+    authenticated: enabled ? isRequestAuthenticated(db, cookieHeader, authHeader) : true,
     updatedAt,
   };
 }
@@ -259,7 +281,8 @@ export async function setupPassword(
 export async function loginWithPassword(
   db: DatabaseSync,
   password: string,
-  clientKey = 'global'
+  clientKey = 'global',
+  ttlSeconds = SESSION_TTL_SECONDS
 ): Promise<{ token: string }> {
   if (!isAuthEnabled(db)) {
     throw new AppError(400, 'Passwortschutz ist nicht aktiviert.');
@@ -291,7 +314,7 @@ export async function loginWithPassword(
     });
   }
 
-  return { token: createSessionToken(secret, version) };
+  return { token: createSessionToken(secret, version, ttlSeconds) };
 }
 
 export async function changePassword(

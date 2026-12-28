@@ -191,7 +191,37 @@ export function TenantsPage() {
                       {t.activeUnitLabels.length > 0 ? t.activeUnitLabels.join(', ') : '—'}
                     </td>
                     <td className="px-4 py-3 text-slate-600">{t.email ?? '—'}</td>
-                    <td className="px-4 py-3 text-slate-600">{t.phone ?? t.mobile ?? '—'}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {(() => {
+                        const phone = t.phone?.trim() ?? '';
+                        const mobile = t.mobile?.trim() ?? '';
+                        const hasDistinctBoth =
+                          Boolean(phone && mobile) &&
+                          phone.replace(/\s+/g, '') !== mobile.replace(/\s+/g, '');
+                        if (!phone && !mobile) return '—';
+                        if (!hasDistinctBoth) {
+                          const single = phone || mobile;
+                          return (
+                            <a href={`tel:${single}`} className="hover:text-emerald-700">
+                              {single}
+                            </a>
+                          );
+                        }
+                        return (
+                          <div className="space-y-0.5 text-xs">
+                            <a href={`tel:${phone}`} className="block hover:text-emerald-700">
+                              {phone}
+                            </a>
+                            <a
+                              href={`tel:${mobile}`}
+                              className="block text-slate-500 hover:text-emerald-700"
+                            >
+                              {mobile} (Mobil)
+                            </a>
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-600">{t.iban ?? '—'}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">

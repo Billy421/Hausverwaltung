@@ -93,6 +93,12 @@ export function MetersPage() {
     enabled: historyMeterId !== null,
   });
 
+  const { data: meterPhotos = [] } = useQuery({
+    queryKey: ['documents', 'meter_reading'],
+    queryFn: () => api.listDocuments({ category: 'meter_reading' }),
+    enabled: historyMeterId !== null,
+  });
+
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['meters'] });
     queryClient.invalidateQueries({ queryKey: ['meter'] });
@@ -897,7 +903,20 @@ export function MetersPage() {
                             : '—'}
                         </td>
                         <td className="px-3 py-2.5 text-xs text-slate-500">
-                          {[r.readerName, r.notes].filter(Boolean).join(' · ') || '—'}
+                          <div>{[r.readerName, r.notes].filter(Boolean).join(' · ') || '—'}</div>
+                          {meterPhotos
+                            .filter((doc) => doc.meterReadingId === r.id)
+                            .map((doc) => (
+                              <a
+                                key={doc.id}
+                                href={api.getDocumentFileUrl(doc.id)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-1 inline-flex items-center gap-1 rounded border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-[11px] font-medium text-cyan-800 hover:bg-cyan-100"
+                              >
+                                Foto: {doc.originalFilename}
+                              </a>
+                            ))}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right">
                           <div className="inline-flex items-center gap-1">

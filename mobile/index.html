@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#047857" />
+    <script>
+      try {
+        var s = localStorage.getItem('hv_mobile_theme');
+        if (s === 'light' || s === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+          document.querySelector('meta[name="theme-color"]').content =
+            s === 'dark' ? '#18181b' : '#047857';
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.querySelector('meta[name="theme-color"]').content = '#18181b';
+        }
+      } catch (e) {}
+    </script>
+    <title>HV Mobil</title>
+  </head>
+  <body class="bg-stone-50 text-slate-900 antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
