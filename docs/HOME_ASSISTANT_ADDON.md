@@ -16,6 +16,8 @@ Der **Hausverwaltung-Server** lässt sich dauerhaft als **Home Assistant Add-on*
 
 Bei dieser Methode baut GitHub Actions automatisch fertige Container-Images für `aarch64` (Raspberry Pi) und `amd64` und veröffentlicht sie in der GitHub Container Registry (GHCR). Dein Raspberry Pi muss nichts selbst kompilieren und erhält Updates bequem per 1-Klick in Home Assistant.
 
+> **Hinweis zu privaten Repositories:** Home Assistant klont Add-on-Repositories ohne Anmeldung. Sowohl das GitHub-Repository als auch die beiden GHCR-Pakete müssen für den anonymen Abruf **Public** sein – andernfalls nutze **Option B (lokales Add-on)**.
+
 ### 1. Einmalig nach dem ersten Push auf GitHub
 
 1. Prüfe unter **GitHub → Actions → „Home Assistant Add-on Image bauen (GHCR)“**, ob beide Jobs (`aarch64` und `amd64`) erfolgreich durchgelaufen sind.

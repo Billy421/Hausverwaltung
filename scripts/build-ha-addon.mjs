@@ -86,8 +86,7 @@ if (fs.existsSync(mobileOtaDist)) {
 }
 
 // 5. Schlankes Dockerfile für den lokalen Build auf dem Raspberry Pi erzeugen
-const localDockerfile = `ARG BUILD_FROM=node:24-alpine
-FROM \${BUILD_FROM}
+const localDockerfile = `FROM node:24-alpine
 
 RUN apk add --no-cache tzdata jq wget
 

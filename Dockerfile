@@ -1,5 +1,3 @@
-ARG BUILD_FROM=node:24-alpine
-
 FROM node:24-alpine AS builder
 WORKDIR /app
 
@@ -30,7 +28,7 @@ COPY mobile/package.json ./mobile/
 
 RUN npm ci --omit=dev --workspace=@hausverwaltung/shared --workspace=@hausverwaltung/server
 
-FROM ${BUILD_FROM}
+FROM node:24-alpine
 
 RUN apk add --no-cache tzdata jq wget
 
