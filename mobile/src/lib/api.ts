@@ -79,23 +79,15 @@ async function request<T>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const controller = new AbortController();
   const timeoutMs = options?.timeoutMs ?? 20_000;
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      ...init,
-      signal: init?.signal ?? controller.signal,
-      headers: {
-        ...headers,
-        ...(init?.headers as Record<string, string> | undefined),
-      },
-    });
-  } finally {
-    clearTimeout(timer);
-  }
+  const res = await fetch(url, {
+    ...init,
+    signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
+    headers: {
+      ...headers,
+      ...(init?.headers as Record<string, string> | undefined),
+    },
+  });
 
   if (res.status === 204) {
     return undefined as T;
@@ -140,7 +132,7 @@ export function isNetworkOrServerError(err: unknown): boolean {
   if (err instanceof TypeError) {
     return true;
   }
-  if (err instanceof DOMException && err.name === 'AbortError') {
+  if (err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError')) {
     return true;
   }
   const msg = err instanceof Error ? err.message.toLowerCase() : '';

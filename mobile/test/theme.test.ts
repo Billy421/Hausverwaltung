@@ -6,7 +6,7 @@ describe('mobile theme', () => {
   let themeColorMeta: HTMLMetaElement;
 
   beforeEach(() => {
-    document.head.innerHTML = '';
+    document.head.replaceChildren();
     colorSchemeMeta = document.createElement('meta');
     colorSchemeMeta.name = 'color-scheme';
     colorSchemeMeta.content = 'light dark';

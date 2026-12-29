@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildApiUrl, mobileApi, UNAUTHORIZED_EVENT } from '../src/lib/api';
+import { ApiError, buildApiUrl, isNetworkOrServerError, mobileApi, UNAUTHORIZED_EVENT } from '../src/lib/api';
 import { normalizeServerUrl, storage } from '../src/lib/storage';
 
 describe('mobile API client', () => {
@@ -65,5 +65,15 @@ describe('mobile API client', () => {
     const health = await mobileApi.checkHealth('http://100.64.1.2:3000');
     expect(health.status).toBe('ok');
     expect(health.app).toBe('hausverwaltung');
+  });
+
+  it('classifies AbortError and TimeoutError as network/server errors', () => {
+    expect(
+      isNetworkOrServerError(new DOMException('The operation was aborted.', 'AbortError'))
+    ).toBe(true);
+    expect(
+      isNetworkOrServerError(new DOMException('The operation timed out.', 'TimeoutError'))
+    ).toBe(true);
+    expect(isNetworkOrServerError(new ApiError(400, 'Bad Request'))).toBe(false);
   });
 });
