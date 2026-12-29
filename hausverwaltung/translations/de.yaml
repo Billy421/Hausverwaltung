@@ -1,0 +1,18 @@
+configuration:
+  public_origin:
+    name: Öffentliche Basis-URL (optional)
+    description: >-
+      Optionale öffentliche URL für Reverse-Proxy oder Google-Kontakte-Callback
+      (z. B. https://hv.beispiel.de). Im normalen Heimnetz-/VPN-Betrieb leer lassen.
+  cors_origins:
+    name: Zusätzliche CORS-Origins (optional)
+    description: >-
+      Kommagetrennte Liste weiterer erlaubter Origins (z. B.
+      http://192.168.178.50:3000). Normalerweise leer lassen.
+  timezone:
+    name: Zeitzone
+    description: >-
+      IANA-Zeitzone für Datumsangaben, Protokolle und Backup-Zeitstempel
+      (Standard: Europe/Berlin).
+network:
+  3000/tcp: Web-Oberfläche und API (inkl. Android-App HV Mobil)

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-exe/
+dist-ha-addon/
 coverage/
 data/
 ota-dist/

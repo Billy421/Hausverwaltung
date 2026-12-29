@@ -86,6 +86,28 @@ async function main(): Promise<void> {
     } else {
       console.log('Hinweis: client/dist nicht gefunden – nur API aktiv.');
     }
+
+    let shuttingDown = false;
+    const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      console.log(`Beende Hausverwaltung-Server... (${signal})`);
+      try {
+        await app.close();
+        process.exit(0);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`Fehler beim Beenden des Servers: ${message}`, err);
+        process.exit(1);
+      }
+    };
+
+    process.once('SIGTERM', () => {
+      void shutdown('SIGTERM');
+    });
+    process.once('SIGINT', () => {
+      void shutdown('SIGINT');
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Fehler beim Starten des Servers: ${message}`, err);

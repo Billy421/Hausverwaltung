@@ -1,0 +1,89 @@
+name: Home Assistant Add-on Image bauen (GHCR)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'shared/**'
+      - 'server/**'
+      - 'client/**'
+      - 'mobile/**'
+      - 'scripts/**'
+      - 'hausverwaltung/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ha-addon.yml'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      owner_lower: ${{ steps.read.outputs.owner_lower }}
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Add-on-Version und Owner ermitteln
+        id: read
+        run: |
+          VERSION=$(node -e "const fs=require('fs');const text=fs.readFileSync('hausverwaltung/config.yaml','utf8');const m=text.match(/^version:\s*\"?([^\s\"']+)\"?/m);if(!m){console.error('Version nicht in hausverwaltung/config.yaml gefunden');process.exit(1);}console.log(m[1]);")
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "owner_lower=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "Baue Hausverwaltung Add-on v${VERSION} für Owner ${OWNER_LOWER}"
+
+  build:
+    needs: meta
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ha_arch: aarch64
+            docker_platform: linux/arm64
+          - ha_arch: amd64
+            docker_platform: linux/amd64
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: QEMU einrichten
+        uses: docker/setup-qemu-action@v3
+
+      - name: Docker Buildx einrichten
+        uses: docker/setup-buildx-action@v3
+
+      - name: Bei GitHub Container Registry anmelden
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image bauen und pushen (${{ matrix.ha_arch }})
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: ${{ matrix.docker_platform }}
+          push: true
+          tags: |
+            ghcr.io/${{ needs.meta.outputs.owner_lower }}/hausverwaltung-${{ matrix.ha_arch }}:${{ needs.meta.outputs.version }}
+            ghcr.io/${{ needs.meta.outputs.owner_lower }}/hausverwaltung-${{ matrix.ha_arch }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            io.hass.name=Hausverwaltung
+            io.hass.type=addon
+            io.hass.arch=${{ matrix.ha_arch }}
+            io.hass.version=${{ needs.meta.outputs.version }}
+          cache-from: type=gha,scope=ha-addon-${{ matrix.ha_arch }}
+          cache-to: type=gha,mode=max,scope=ha-addon-${{ matrix.ha_arch }}

@@ -34,6 +34,7 @@ npm.cmd run dev
 - `npm.cmd run test` – Führt `check:help` sowie automatisierte Tests für `shared`, `server` und `client` aus
 - `npm.cmd run test:coverage` – Führt alle Tests inklusive Coverage-Auswertung aus
 - `npm.cmd run build:exe` – Baut die eigenständige Windows-Ausführungsdatei (`Hausverwaltung.exe`)
+- `npm.cmd run build:ha-addon` – Baut die Anwendung und erzeugt das lokale Home Assistant Add-on unter `dist-ha-addon/hausverwaltung/`
 - `npm.cmd run seed` – Befüllt eine leere Datenbank mit realistischen Beispieldaten (15 Wohnungen + 3 Stellplätze)
 - `npm.cmd run import:immocloud` – Importiert Bestandsdaten aus Immocloud-XLSX-Exporten
 
@@ -55,3 +56,7 @@ Die Anwendung enthält ein vollständig offline nutzbares Hilfecenter unter **`/
 Alle Daten liegen in der SQLite-Datenbank unter `data/hausverwaltung.db` sowie hochgeladene Belege und archivierte PDFs unter `data/documents/`.
 
 Unter **Einstellungen → Backup & Sicherheit** können Sie jederzeit ein **Ein-Klick-ZIP-Backup** herunterladen. Es enthält einen konsistenten SQLite-Snapshot (`VACUUM INTO`), alle Dateien aus `data/documents/` sowie eine `manifest.json`. Sensible Zugangsdaten (Session-Secret und Google-OAuth-Secrets/Tokens) werden aus Sicherheitsgründen vom ZIP-Backup ausgeschlossen.
+
+## Dauerbetrieb auf Raspberry Pi / Home Assistant OS
+
+Der Server kann dauerhaft als **Home Assistant Add-on** (`aarch64` und `amd64`) oder über das enthaltene `Dockerfile` betrieben werden. Alle Daten liegen dabei persistent in `/data` und werden automatisch in Home-Assistant-Backups gesichert. Eine Schritt-für-Schritt-Anleitung (GitHub/GHCR und lokales Add-on) findest du in [docs/HOME_ASSISTANT_ADDON.md](docs/HOME_ASSISTANT_ADDON.md).

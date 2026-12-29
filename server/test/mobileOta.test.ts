@@ -128,4 +128,56 @@ describe('Mobile OTA Endpoints (/api/mobile/ota/*)', () => {
     expect(bundleRes.statusCode).toBe(200);
     expect(bundleRes.rawPayload.equals(fakeZip)).toBe(true);
   });
+
+  it('uses MOBILE_OTA_DIR env var when mobileOtaDir option is omitted', async () => {
+    const envOtaDir = path.join(tempDir, 'env-ota-dist');
+    const fakeZip = Buffer.from('PK\x03\x04env-ota-bundle');
+    const sha256 = crypto.createHash('sha256').update(fakeZip).digest('hex');
+    fs.mkdirSync(envOtaDir, { recursive: true });
+    fs.writeFileSync(path.join(envOtaDir, 'bundle.zip'), fakeZip);
+    fs.writeFileSync(
+      path.join(envOtaDir, 'manifest.json'),
+      JSON.stringify({
+        version: '0.1.0-env123456789',
+        sha256,
+        sizeBytes: fakeZip.length,
+        builtAt: '2026-12-29T08:00:00.000Z',
+      })
+    );
+
+    const previousEnv = process.env.MOBILE_OTA_DIR;
+    process.env.MOBILE_OTA_DIR = envOtaDir;
+    let envApp: FastifyInstance | undefined;
+    try {
+      envApp = buildApp({
+        dbPath: ':memory:',
+        documentsDir: path.join(tempDir, 'documents-env'),
+        safetyBackupsDir: path.join(tempDir, 'backups-env'),
+        serveStatic: false,
+      });
+
+      const manifestRes = await envApp.inject({
+        method: 'GET',
+        url: '/api/mobile/ota/manifest',
+      });
+      expect(manifestRes.statusCode).toBe(200);
+      expect(manifestRes.json()).toEqual({
+        available: true,
+        version: '0.1.0-env123456789',
+        sha256,
+        sizeBytes: fakeZip.length,
+        builtAt: '2026-12-29T08:00:00.000Z',
+        downloadPath: '/api/mobile/ota/bundle.zip',
+      });
+    } finally {
+      if (envApp) {
+        await envApp.close();
+      }
+      if (previousEnv === undefined) {
+        delete process.env.MOBILE_OTA_DIR;
+      } else {
+        process.env.MOBILE_OTA_DIR = previousEnv;
+      }
+    }
+  });
 });

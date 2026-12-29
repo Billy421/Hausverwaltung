@@ -9,7 +9,11 @@ const OTA_DOWNLOAD_PATH = '/api/mobile/ota/bundle.zip';
 const SHA256_HEX_REGEX = /^[a-f0-9]{64}$/i;
 
 function resolveDefaultMobileOtaDir(): string {
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../mobile/ota-dist');
+  const configured = process.env.MOBILE_OTA_DIR?.trim();
+  if (configured) {
+    return configured;
+  }
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../mobile/ota-dist');
 }
 
 function emptyManifest(): MobileOtaManifest {

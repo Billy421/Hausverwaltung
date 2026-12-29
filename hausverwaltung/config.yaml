@@ -1,0 +1,26 @@
+name: "Hausverwaltung"
+description: "Lokale Web-App & API-Server zur Verwaltung eines privaten Mietshauses (inkl. HV Mobil OTA)"
+version: "0.1.0"
+slug: "hausverwaltung"
+url: "https://github.com/Billy421/Hausverwaltung"
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+backup: cold
+ports:
+  3000/tcp: 3000
+ports_description:
+  3000/tcp: "Web-Oberfläche und API (auch für Android-App HV Mobil)"
+webui: "http://[HOST]:[PORT:3000]"
+watchdog: "http://[HOST]:[PORT:3000]/api/health"
+options:
+  public_origin: ""
+  cors_origins: ""
+  timezone: "Europe/Berlin"
+schema:
+  public_origin: "str?"
+  cors_origins: "str?"
+  timezone: "str?"
+image: "ghcr.io/billy421/hausverwaltung-{arch}"

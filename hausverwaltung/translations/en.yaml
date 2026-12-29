@@ -1,0 +1,17 @@
+configuration:
+  public_origin:
+    name: Public Base URL (optional)
+    description: >-
+      Optional public URL for reverse proxy or Google Contacts callback
+      (e.g. https://hv.example.com). Leave empty for LAN/VPN usage.
+  cors_origins:
+    name: Additional CORS Origins (optional)
+    description: >-
+      Comma-separated list of additional allowed origins. Usually leave empty.
+  timezone:
+    name: Timezone
+    description: >-
+      IANA timezone for dates, logs and backup timestamps
+      (default: Europe/Berlin).
+network:
+  3000/tcp: Web UI and API (including HV Mobil Android app)

@@ -122,8 +122,11 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'live-update',
       'lan',
       'vpn',
+      'home assistant',
+      'raspberry pi',
+      'docker',
     ],
-    lastUpdated: '2026-12-28',
+    lastUpdated: '2026-12-29',
     sections: [
       {
         id: 'darstellung',
@@ -215,6 +218,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
           'Im Abschnitt „Mobiler Zugriff (Android-App)“ sehen Sie die erkannten LAN- und VPN-Adressen dieses Rechners (z. B. Heimnetz-IP oder Tailscale-Adresse) für die Einrichtung von HV Mobil.',
           'Starten Sie den Server bei Bedarf über start-lan.bat (HOST=0.0.0.0), damit das Smartphone über WLAN oder VPN (z. B. Tailscale, WireGuard, Fritz!Box-VPN) zugreifen kann. Die mobile App authentifiziert sich über ein separates Bearer-Token, sodass ein Abmelden am Smartphone die Desktop-Sitzung nicht beendet.',
           'Darunter wird der Status des selbst gehosteten Live-Update-Pakets (OTA) angezeigt. Sobald Sie npm.cmd run build:mobile (oder npm.cmd run build) ausführen, stellt der Server das neue Web-Bundle automatisch ohne Neustart bereit. HV Mobil erkennt es im Heimnetz/VPN und installiert es mit einem Tippen – ohne neue APK.',
+          'Für den dauerhaften 24/7-Betrieb ohne eingeschalteten PC kann der Server auch als Home Assistant Add-on (z. B. auf einem Raspberry Pi mit 64-Bit-HAOS) oder per Docker betrieben werden. Datenbank und Belege liegen dabei persistent unter /data und werden automatisch in Home-Assistant-Backups aufgenommen. Bestehende Daten übertragen Sie bequem über ZIP-Backup und „Backup wiederherstellen“.',
         ],
         tip: 'Aktivieren Sie vor der Freigabe im Heimnetz oder VPN unbedingt den Passwortschutz.',
       },
