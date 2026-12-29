@@ -42,6 +42,8 @@ Für Änderungen an der Benutzeroberfläche (`mobile/src`, `shared`) ist **keine
 3. **HV Mobil** prüft im Heimnetz/VPN automatisch beim Start (sowie manuell unter **Einstellungen → App-Version & Live-Updates**) auf neue Versionen und installiert sie mit einem Tippen inklusive SHA-256-Prüfung und automatischem Rollback.
 
 > **Wann ist doch eine neue APK nötig?** Nur bei nativen Änderungen (Java-Code, neue Capacitor-Plugins oder `AndroidManifest.xml`).
+>
+> **Hinweis für Home Assistant Add-on (Option A via GitHub/GHCR):** Bei jedem Push auf `main` baut GitHub Actions das neue OTA-Bundle automatisch in das neue Add-on-Image mit ein. Für den Raspberry Pi ist dann kein lokales `npm.cmd run build:mobile` mehr nötig.
 
 ### Option B: Automatische Release-APKs via GitHub Actions & Obtainium (empfohlen)
 
@@ -70,7 +72,7 @@ Solange diese Secrets noch nicht gesetzt sind, baut der Workflow automatisch ein
 #### Automatische APK-Updates mit Obtainium
 
 1. Die kostenlose Open-Source-App **Obtainium** auf Android installieren.
-2. GitHub-Repository-URL hinzufügen (bei privatem Repo in Obtainium ein GitHub-Token mit Lesezugriff hinterlegen).
+2. GitHub-Repository-URL hinzufügen (bei öffentlichem Repository ist kein GitHub-Token nötig; bei privatem Repo ein Token mit Lesezugriff hinterlegen).
 3. Obtainium erkennt neue `mobile-v*`-Releases und aktualisiert **HV Mobil** mit einem Tippen.
 
 ### Option C: Lokal auf Windows bauen

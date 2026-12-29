@@ -20,11 +20,11 @@ Bei dieser Methode baut GitHub Actions automatisch fertige Container-Images für
 
 ### 1. Einmalig nach dem ersten Push auf GitHub
 
-1. Prüfe unter **GitHub → Actions → „Home Assistant Add-on Image bauen (GHCR)“**, ob beide Jobs (`aarch64` und `amd64`) erfolgreich durchgelaufen sind.
-2. Öffne auf GitHub die beiden erzeugten Pakete unter **Packages**:
-   - `hausverwaltung-aarch64`
-   - `hausverwaltung-amd64`
-3. Falls das Repository öffentlich ist oder Home Assistant ohne Token auf die Images zugreifen soll, stelle beide Pakete unter **Package settings → Change visibility** auf **Public**.
+1. Prüfe unter **GitHub → Actions → „Home Assistant Add-on Image bauen (GHCR)“**, ob beide Build-Jobs (`aarch64` und `amd64`) sowie `publish-config` erfolgreich durchgelaufen sind.
+2. Stelle die beiden erzeugten Container-Pakete unter **Package settings → Change visibility** auf **Public** (damit Home Assistant sie ohne Token abrufen kann):
+   - `hausverwaltung-aarch64`: <https://github.com/users/Billy421/packages/container/hausverwaltung-aarch64/settings>
+   - `hausverwaltung-amd64`: <https://github.com/users/Billy421/packages/container/hausverwaltung-amd64/settings>
+3. Stelle sicher, dass auch das GitHub-Repository `Billy421/Hausverwaltung` auf **Public** steht, damit Home Assistant das Add-on-Repository klonen und **Obtainium** Releases ohne Token verfolgen kann.
 
 ### 2. Repository in Home Assistant hinzufügen
 
@@ -37,9 +37,31 @@ Bei dieser Methode baut GitHub Actions automatisch fertige Container-Images für
 4. Schließe den Dialog, lade den Store neu und installiere das Add-on **Hausverwaltung**.
 5. Aktiviere optional **Watchdog** und **Beim Starten ausführen** und starte das Add-on.
 
-### 3. Updates veröffentlichen
+### 3. Updates veröffentlichen (vollautomatisch)
 
-Erhöhe in `hausverwaltung/config.yaml` die `version` (z. B. von `"0.1.0"` auf `"0.1.1"`). Nach dem Push baut GitHub Actions das neue Image; anschließend erscheint in Home Assistant direkt ein Update-Hinweis.
+Bei jedem `git push` auf `main` erledigt GitHub Actions (`.github/workflows/ha-addon.yml`) automatisch alle Schritte:
+
+1. Berechnet die neue Add-on-Version automatisch als `0.1.<Build-Nr>` (analog zu den Android-APK-Releases).
+2. Baut die Container-Images für `aarch64` und `amd64` – inklusive des aktuellen `HV Mobil` OTA-Web-Bundles – und veröffentlicht sie in GHCR unter `0.1.<Build-Nr>` und `latest`.
+3. Aktualisiert `hausverwaltung/config.yaml` und `hausverwaltung/CHANGELOG.md` automatisch mit `[skip ci]` auf die neue Version, sodass Home Assistant sofort ein Update erkennt (bzw. bei aktiviertem **Automatische Updates** selbstständig installiert).
+
+> **Tipp für den Entwicklungs-PC:** Da der Workflow die neue Version zurück auf `main` committet, empfiehlt sich einmalig `git config pull.rebase true` (bzw. `git pull --rebase` vor dem nächsten Push).
+
+### Umzug von Option B (Lokales Add-on) auf Option A (ohne Datenverlust)
+
+1. Öffne im bisherigen lokalen Add-on **Einstellungen → Backup & Sicherheit** und lade ein aktuelles **ZIP-Backup** herunter.
+2. **Stoppe** das lokale Add-on `local_hausverwaltung`, damit Port `3000` frei wird.
+3. Füge das GitHub-Repository `https://github.com/Billy421/Hausverwaltung` im Add-on-Store hinzu, installiere das neue Add-on **Hausverwaltung**, aktiviere **Watchdog**, **Beim Starten ausführen** und **Automatische Updates**, und starte es.
+4. Spiele das zuvor heruntergeladene ZIP-Backup unter **Einstellungen → Backup & Sicherheit → Backup wiederherstellen** ein und prüfe Web-UI sowie **HV Mobil**.
+5. Erst nach erfolgreicher Prüfung kannst du das alte lokale Add-on deinstallieren und den Ordner `/addons/hausverwaltung` löschen.
+
+### Alltags-Workflow nach einer Codeänderung
+
+| Was wurde geändert? | Server (Home Assistant) | Mobile App (`HV Mobil`) |
+|---|---|---|
+| **Server / Web-UI** (`server/`, `client/`) | `git push` → GHCR baut automatisch → 1-Klick- oder Auto-Update in HA | Keine Aktion nötig |
+| **Mobile UI / Shared** (`mobile/src/`, `shared/`) | `git push` → neues OTA-Bundle ist automatisch im Add-on-Image enthalten | Nach HA-Update meldet HV Mobil das neue **OTA-Update** (1 Tippen, ohne neue APK) |
+| **Natives Android** (`mobile/android/`, neue Plugins) | `git push` → GHCR baut automatisch mit | `android-apk.yml` baut signierte Release-APK → **Obtainium** installiert sie (ohne Token bei öffentlichem Repo) |
 
 ---
 

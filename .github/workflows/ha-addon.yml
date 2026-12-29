@@ -11,34 +11,51 @@ on:
       - 'mobile/**'
       - 'scripts/**'
       - 'hausverwaltung/**'
+      - '!hausverwaltung/CHANGELOG.md'
       - 'Dockerfile'
       - '.dockerignore'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/ha-addon.yml'
 
+concurrency:
+  group: ha-addon-ghcr
+  cancel-in-progress: false
+
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
   meta:
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
       owner_lower: ${{ steps.read.outputs.owner_lower }}
+      commit_sha: ${{ steps.read.outputs.commit_sha }}
+      commit_subject: ${{ steps.read.outputs.commit_subject }}
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
 
-      - name: Add-on-Version und Owner ermitteln
+      - name: Add-on-Version und Metadaten ermitteln
         id: read
         run: |
-          VERSION=$(node -e "const fs=require('fs');const text=fs.readFileSync('hausverwaltung/config.yaml','utf8');const m=text.match(/^version:\s*\"?([^\s\"']+)\"?/m);if(!m){console.error('Version nicht in hausverwaltung/config.yaml gefunden');process.exit(1);}console.log(m[1]);")
+          MAJOR_MINOR=$(node -p "const v=require('./package.json').version||'0.1.0'; const p=v.split('.'); p[0]+'.'+(p[1]||'0')")
+          VERSION="${MAJOR_MINOR}.${{ github.run_number }}"
           OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          COMMIT_SHA=$(git rev-parse --short HEAD)
+          COMMIT_SUBJECT=$(git log -1 --pretty=%s)
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "owner_lower=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
-          echo "Baue Hausverwaltung Add-on v${VERSION} für Owner ${OWNER_LOWER}"
+          echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit_subject<<EOF_HA_SUBJECT"
+            echo "${COMMIT_SUBJECT}"
+            echo "EOF_HA_SUBJECT"
+          } >> "$GITHUB_OUTPUT"
+          echo "Baue Hausverwaltung Add-on v${VERSION} für Owner ${OWNER_LOWER} (${COMMIT_SHA})"
 
   build:
     needs: meta
@@ -87,3 +104,43 @@ jobs:
             io.hass.version=${{ needs.meta.outputs.version }}
           cache-from: type=gha,scope=ha-addon-${{ matrix.ha_arch }}
           cache-to: type=gha,mode=max,scope=ha-addon-${{ matrix.ha_arch }}
+
+  publish-config:
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Add-on-Version in config.yaml und CHANGELOG.md veröffentlichen
+        env:
+          HA_VERSION: ${{ needs.meta.outputs.version }}
+          HA_COMMIT_SHA: ${{ needs.meta.outputs.commit_sha }}
+          HA_COMMIT_SUBJECT: ${{ needs.meta.outputs.commit_subject }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BRANCH="${{ github.ref_name }}"
+          for attempt in 1 2 3; do
+            git fetch origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
+            node scripts/update-ha-addon-meta.mjs
+            if git diff --quiet hausverwaltung/config.yaml hausverwaltung/CHANGELOG.md; then
+              echo "Add-on-Metadaten sind bereits auf Version ${HA_VERSION}."
+              exit 0
+            fi
+            git add hausverwaltung/config.yaml hausverwaltung/CHANGELOG.md
+            git commit -m "chore(ha-addon): Version ${HA_VERSION} veröffentlichen [skip ci]"
+            if git push origin "HEAD:${BRANCH}"; then
+              echo "Version ${HA_VERSION} erfolgreich veröffentlicht."
+              exit 0
+            fi
+            echo "Push-Konflikt (Versuch ${attempt}/3), versuche erneut..."
+            sleep 2
+          done
+          echo "Konnte Version ${HA_VERSION} nach 3 Versuchen nicht pushen." >&2
+          exit 1
