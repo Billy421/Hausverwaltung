@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-29)
+
+- feat(ha-addon): Automatische Versionierung für Plan A (GHCR) und Update-Doku (`45fe2fa`)
+
 ## 0.1.0
 
 - Erstveröffentlichung des Hausverwaltung Home Assistant Add-ons (`aarch64` und `amd64`).
