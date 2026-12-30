@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 (2026-12-30)
+
+- feat(mobile): Telefonnummern und E-Mail-Adressen von Kontakten und Mietern bearbeiten (`ed09347`)
+
 ## 0.1.2 (2026-12-29)
 
 - feat(ha-addon): Automatische Versionierung für Plan A (GHCR) und Update-Doku (`45fe2fa`)
