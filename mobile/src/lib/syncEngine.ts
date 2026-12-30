@@ -201,6 +201,16 @@ async function executeQueueItem(item: OfflineQueueItem): Promise<void> {
       await mobileApi.createCalendarEvent(payload.event);
       return;
     }
+
+    case 'contact_update': {
+      await mobileApi.updateContact(payload.contactId, payload.patch);
+      return;
+    }
+
+    case 'tenant_update': {
+      await mobileApi.updateTenant(payload.tenantId, payload.patch);
+      return;
+    }
   }
 }
 

@@ -920,9 +920,12 @@ export function TicketsPage() {
               const phoneEntries = linkedContact
                 ? collectPhoneEntries(linkedContact.phone, linkedContact.mobile)
                 : collectPhoneEntries(selectedTicket.contactPhone, null);
+              const contactEmail = linkedContact
+                ? linkedContact.email
+                : selectedTicket.contactEmail;
               const showTypeLabel = phoneEntries.length > 1;
 
-              if (phoneEntries.length === 0 && !selectedTicket.contactEmail) return null;
+              if (phoneEntries.length === 0 && !contactEmail) return null;
               return (
                 <div className="mb-4 flex flex-wrap gap-2">
                   {phoneEntries.map((entry) => (
@@ -942,9 +945,9 @@ export function TicketsPage() {
                       </span>
                     </a>
                   ))}
-                  {selectedTicket.contactEmail && (
+                  {contactEmail && (
                     <a
-                      href={`mailto:${selectedTicket.contactEmail}`}
+                      href={`mailto:${contactEmail}`}
                       className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700"
                     >
                       <Mail className="h-4 w-4" />

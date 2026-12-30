@@ -242,3 +242,18 @@
 .pb-nav {
   padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
 }
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.hv-input:user-invalid {
+  border-color: light-dark(#e11d48, #fb7185);
+  background-color: var(--color-rose-50);
+}

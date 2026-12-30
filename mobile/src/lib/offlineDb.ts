@@ -13,7 +13,9 @@ import type {
   Property,
   TenantWithLeases,
   UnitWithCurrentLease,
+  UpdateContactInput,
   UpdateMaintenanceTicketInput,
+  UpdateTenantInput,
 } from '@hausverwaltung/shared';
 
 const DB_NAME = 'hv-mobil-db';
@@ -83,6 +85,18 @@ export type OfflineQueuePayload =
   | {
       type: 'calendar_create';
       event: CreateCalendarEventInput;
+    }
+  | {
+      type: 'contact_update';
+      contactId: number;
+      contactLabel: string;
+      patch: UpdateContactInput;
+    }
+  | {
+      type: 'tenant_update';
+      tenantId: number;
+      tenantLabel: string;
+      patch: UpdateTenantInput;
     };
 
 export interface OfflineQueuePartialState {

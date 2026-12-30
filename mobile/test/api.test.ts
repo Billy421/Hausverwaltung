@@ -76,4 +76,58 @@ describe('mobile API client', () => {
     ).toBe(true);
     expect(isNetworkOrServerError(new ApiError(400, 'Bad Request'))).toBe(false);
   });
+
+  it('sends PUT /api/contacts/:id when updating a contact', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 3, email: 'neu@firma.de' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    await mobileApi.updateContact(3, {
+      phone: '0251 999888',
+      mobile: null,
+      email: 'neu@firma.de',
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://192.168.178.50:3000/api/contacts/3',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          phone: '0251 999888',
+          mobile: null,
+          email: 'neu@firma.de',
+        }),
+      })
+    );
+  });
+
+  it('sends PUT /api/tenants/:id when updating a tenant', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 12, mobile: '0172 1112223' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    await mobileApi.updateTenant(12, {
+      phone: null,
+      mobile: '0172 1112223',
+      email: 'mieter@beispiel.de',
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://192.168.178.50:3000/api/tenants/12',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          phone: null,
+          mobile: '0172 1112223',
+          email: 'mieter@beispiel.de',
+        }),
+      })
+    );
+  });
 });

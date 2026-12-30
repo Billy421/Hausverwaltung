@@ -24,7 +24,9 @@ import type {
   Property,
   TenantWithLeases,
   UnitWithCurrentLease,
+  UpdateContactInput,
   UpdateMaintenanceTicketInput,
+  UpdateTenantInput,
   UploadDocumentInput,
 } from '@hausverwaltung/shared';
 import { normalizeServerUrl, storage } from './storage';
@@ -203,7 +205,17 @@ export const mobileApi = {
   getProperty: () => request<Property>('/api/property'),
   listUnits: () => request<UnitWithCurrentLease[]>('/api/units'),
   listTenants: () => request<TenantWithLeases[]>('/api/tenants'),
+  updateTenant: (id: number, input: UpdateTenantInput) =>
+    request<TenantWithLeases>(`/api/tenants/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
   listContacts: () => request<Contact[]>('/api/contacts'),
+  updateContact: (id: number, input: UpdateContactInput) =>
+    request<Contact>(`/api/contacts/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
 
   listMeters: (filters?: { includeInactive?: boolean }) => {
     const qs = filters?.includeInactive ? '?includeInactive=true' : '';

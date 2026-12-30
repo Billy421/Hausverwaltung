@@ -189,4 +189,50 @@ describe('syncEngine', () => {
     expect(items[0].status).toBe('failed');
     expect(items[0].lastError).toBe('Ungültige Anfrage.');
   });
+
+  it('syncs contact_update queue items via PUT /api/contacts/:id', async () => {
+    const updateContactSpy = vi
+      .spyOn(mobileApi, 'updateContact')
+      .mockResolvedValue({ id: 4 } as never);
+
+    await enqueueItem('Kontakt aktualisieren: Sanitär Meier', {
+      type: 'contact_update',
+      contactId: 4,
+      contactLabel: 'Sanitär Meier',
+      patch: { phone: '0251 1234', mobile: '0170 5678', email: 'info@meier.de' },
+    });
+
+    const res = await processSyncQueue();
+    expect(res.succeeded).toBe(1);
+    expect(res.failed).toBe(0);
+    expect(updateContactSpy).toHaveBeenCalledWith(4, {
+      phone: '0251 1234',
+      mobile: '0170 5678',
+      email: 'info@meier.de',
+    });
+    expect(await listQueueItems()).toHaveLength(0);
+  });
+
+  it('syncs tenant_update queue items via PUT /api/tenants/:id', async () => {
+    const updateTenantSpy = vi
+      .spyOn(mobileApi, 'updateTenant')
+      .mockResolvedValue({ id: 10 } as never);
+
+    await enqueueItem('Mieter aktualisieren: Anna Schmidt', {
+      type: 'tenant_update',
+      tenantId: 10,
+      tenantLabel: 'Anna Schmidt',
+      patch: { phone: null, mobile: '0151 9999', email: 'anna.neu@example.de' },
+    });
+
+    const res = await processSyncQueue();
+    expect(res.succeeded).toBe(1);
+    expect(res.failed).toBe(0);
+    expect(updateTenantSpy).toHaveBeenCalledWith(10, {
+      phone: null,
+      mobile: '0151 9999',
+      email: 'anna.neu@example.de',
+    });
+    expect(await listQueueItems()).toHaveLength(0);
+  });
 });
