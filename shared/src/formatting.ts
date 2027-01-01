@@ -1,4 +1,5 @@
 import type {
+  AiVisionProvider,
   AllocationKey,
   AnlageVCategory,
   BankTransactionStatus,
@@ -21,6 +22,8 @@ import type {
   MaintenanceCategory,
   MaintenancePriority,
   MaintenanceStatus,
+  MeterPhotoConfidence,
+  MeterPhotoMatchMethod,
   MeterReadingType,
   MeterType,
   MoveInChecklistItemKey,
@@ -589,4 +592,30 @@ export const ANLAGE_V_LINE_HINTS: Record<AnlageVCategory, string> = {
   versicherungen: 'Zeile 47',
   verwaltungskosten: 'Zeile 48',
   sonstige_werbungskosten: 'Zeile 50',
+};
+
+export const AI_VISION_PROVIDER_LABELS: Record<AiVisionProvider, string> = {
+  disabled: 'Deaktiviert',
+  gemini: 'Google Gemini (Cloud)',
+  openai: 'OpenAI (Cloud)',
+  openai_compatible: 'Lokal / OpenAI-kompatibel (z. B. Ollama, LM Studio)',
+};
+
+export const AI_VISION_DEFAULT_MODELS: Record<Exclude<AiVisionProvider, 'disabled'>, string> = {
+  gemini: 'gemini-3-flash-preview',
+  openai: 'gpt-4.1-mini',
+  openai_compatible: 'qwen2.5vl:7b',
+};
+
+export const METER_PHOTO_MATCH_METHOD_LABELS: Record<MeterPhotoMatchMethod, string> = {
+  exact: 'Exakte Zählernummer',
+  normalized: 'Normalisierte Nummer',
+  fuzzy: 'Ähnliche Nummer (prüfen)',
+  unmatched: 'Nicht zugeordnet',
+};
+
+export const METER_PHOTO_CONFIDENCE_LABELS: Record<MeterPhotoConfidence, string> = {
+  high: 'Hohe Sicherheit',
+  medium: 'Mittlere Sicherheit',
+  low: 'Unsicher – bitte prüfen',
 };

@@ -13,6 +13,7 @@ import {
 } from './db/connection.js';
 import { runMigrations } from './db/migrations.js';
 import { AppError } from './errors.js';
+import { registerAiVisionRoutes } from './routes/aiVision.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBackupRoutes } from './routes/backup.js';
 import { registerCalendarRoutes } from './routes/calendar.js';
@@ -133,7 +134,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   const app = Fastify({
     logger: options.logger ?? false,
-    bodyLimit: 25 * 1024 * 1024,
+    bodyLimit: 35 * 1024 * 1024,
   });
 
   app.register(cors, {
@@ -200,7 +201,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerCostCategoryRoutes(app, db);
   registerExpenseRoutes(app, db);
   registerDocumentRoutes(app, db, documentsDir);
-  registerMeterRoutes(app, db);
+  registerMeterRoutes(app, db, documentsDir);
+  registerAiVisionRoutes(app, db);
   registerUtilitySettlementRoutes(app, db, documentsDir);
   registerMaintenanceRoutes(app, db);
   registerCalendarRoutes(app, db);

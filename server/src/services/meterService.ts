@@ -1,17 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type {
-  CreateMeterInput,
-  CreateMeterReadingInput,
-  MeterDetail,
-  MeterReadingDetail,
-  MeterReadingType,
-  MeterType,
-  MeterWithReadings,
-  UpdateMeterInput,
-  UpdateMeterReadingInput,
+import {
+  METER_TYPE_LABELS,
+  formatDateDe,
+  type BatchCreateMeterReadingsInput,
+  type BatchCreateMeterReadingsResult,
+  type CreateMeterInput,
+  type CreateMeterReadingInput,
+  type MeterDetail,
+  type MeterReadingDetail,
+  type MeterReadingType,
+  type MeterType,
+  type MeterWithReadings,
+  type UpdateMeterInput,
+  type UpdateMeterReadingInput,
 } from '@hausverwaltung/shared';
-import { toPlainRow, toPlainRows } from '../db/connection.js';
+import { toPlainRow, toPlainRows, withTransaction } from '../db/connection.js';
 import { AppError } from '../errors.js';
+import { uploadDocument } from './documentService.js';
 
 interface MeterJoinedRow {
   [key: string]: unknown;
@@ -450,4 +457,164 @@ export function deleteMeterReading(db: DatabaseSync, readingId: number): MeterWi
   }
   db.prepare('DELETE FROM meter_readings WHERE id = ?').run(readingId);
   return getMeterById(db, existing.meter_id);
+}
+
+export function createMeterReadingsBatch(
+  db: DatabaseSync,
+  documentsDir: string,
+  input: BatchCreateMeterReadingsInput
+): BatchCreateMeterReadingsResult {
+  const photos = input.photos ?? [];
+  const attachPhotos = input.attachPhotos !== false;
+
+  // Chronologisch sortieren, damit mehrere Ablesungen desselben Zählers im Batch sauber validiert werden
+  const indexedEntries = input.entries
+    .map((entry, idx) => ({ entry, idx }))
+    .sort((a, b) => a.entry.readingDate.localeCompare(b.entry.readingDate) || a.idx - b.idx);
+
+  const createdFilesOnDisk: string[] = [];
+
+  try {
+    return withTransaction(db, () => {
+      const createdReadingIds: number[] = [];
+      const attachedDocumentIds: number[] = [];
+
+      const photoLinks = new Map<
+        number,
+        {
+          readingIds: number[];
+          meters: MeterWithReadings[];
+          dates: string[];
+        }
+      >();
+
+      const now = new Date().toISOString();
+
+      for (const { entry } of indexedEntries) {
+        const meter = getMeterById(db, entry.meterId);
+        validateReadingChronology(
+          db,
+          entry.meterId,
+          entry.readingDate,
+          entry.readingValue,
+          entry.readingType
+        );
+
+        const res = db
+          .prepare(
+            `INSERT INTO meter_readings (
+              meter_id, reading_date, reading_value, reading_type, reader_name, notes,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            entry.meterId,
+            entry.readingDate,
+            entry.readingValue,
+            entry.readingType,
+            entry.readerName ?? null,
+            entry.notes ?? null,
+            now,
+            now
+          );
+
+        const readingId = Number(res.lastInsertRowid);
+        createdReadingIds.push(readingId);
+
+        if (
+          attachPhotos &&
+          entry.photoIndex !== undefined &&
+          entry.photoIndex !== null
+        ) {
+          if (entry.photoIndex < 0 || entry.photoIndex >= photos.length) {
+            throw new AppError(400, 'Ungültiger Foto-Verweis in der Ablesungsliste.');
+          }
+          const bucket = photoLinks.get(entry.photoIndex) ?? {
+            readingIds: [],
+            meters: [],
+            dates: [],
+          };
+          bucket.readingIds.push(readingId);
+          bucket.meters.push(meter);
+          bucket.dates.push(entry.readingDate);
+          photoLinks.set(entry.photoIndex, bucket);
+        }
+      }
+
+      if (attachPhotos) {
+        for (const [photoIndex, bucket] of photoLinks.entries()) {
+          const photo = photos[photoIndex];
+          if (!photo) continue;
+
+          const uniqueUnitIds = Array.from(
+            new Set(
+              bucket.meters
+                .map((m) => m.unitId)
+                .filter((id): id is number => id !== null)
+            )
+          );
+          const sharedUnitId =
+            uniqueUnitIds.length === 1 && bucket.meters.every((m) => m.unitId === uniqueUnitIds[0])
+              ? uniqueUnitIds[0]
+              : null;
+
+          const primaryDate = photo.capturedDate ?? bucket.dates[0] ?? null;
+          const dateSuffix = primaryDate ? ` (${formatDateDe(primaryDate)})` : '';
+
+          let title: string;
+          if (bucket.meters.length === 1) {
+            const m = bucket.meters[0];
+            title = `Zählerfoto ${METER_TYPE_LABELS[m.meterType]} #${m.meterNumber}${dateSuffix}`;
+          } else {
+            const previewNumbers = bucket.meters
+              .slice(0, 3)
+              .map((m) => `#${m.meterNumber}`)
+              .join(', ');
+            const more = bucket.meters.length > 3 ? ' …' : '';
+            title = `Zählerfoto (${bucket.meters.length} Zähler: ${previewNumbers}${more})${dateSuffix}`;
+          }
+
+          const doc = uploadDocument(db, documentsDir, {
+            title,
+            category: 'meter_reading',
+            fileName: photo.fileName,
+            mimeType: photo.mimeType,
+            contentBase64: photo.contentBase64,
+            documentDate: primaryDate,
+            unitId: sharedUnitId,
+            meterReadingId: bucket.readingIds[0],
+            meterReadingIds: bucket.readingIds,
+            notes:
+              bucket.meters.length > 1
+                ? `Verknüpft mit ${bucket.meters.length} Zählerablesungen (KI-Fotoimport).`
+                : 'Erfasst über KI-Fotoimport.',
+          });
+
+          const storedRow = toPlainRow<{ stored_filename: string }>(
+            db.prepare('SELECT stored_filename FROM documents WHERE id = ?').get(doc.id)
+          );
+          if (storedRow?.stored_filename) {
+            createdFilesOnDisk.push(path.join(documentsDir, storedRow.stored_filename));
+          }
+          attachedDocumentIds.push(doc.id);
+        }
+      }
+
+      return {
+        createdCount: createdReadingIds.length,
+        attachedPhotoCount: attachedDocumentIds.length,
+        createdReadingIds,
+        attachedDocumentIds,
+      };
+    });
+  } catch (err) {
+    for (const filePath of createdFilesOnDisk) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+    throw err;
+  }
 }

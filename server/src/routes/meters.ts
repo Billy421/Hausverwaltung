@@ -1,16 +1,20 @@
 import type { FastifyInstance } from 'fastify';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  batchCreateMeterReadingsInputSchema,
   createMeterReadingSchema,
   createMeterSchema,
+  extractMeterReadingsInputSchema,
   meterTypeSchema,
   updateMeterReadingSchema,
   updateMeterSchema,
 } from '@hausverwaltung/shared';
 import { AppError } from '../errors.js';
+import { extractMeterReadingsFromPhotos } from '../services/meterPhotoExtractionService.js';
 import {
   createMeter,
   createMeterReading,
+  createMeterReadingsBatch,
   deleteMeter,
   deleteMeterReading,
   getMeterById,
@@ -27,7 +31,11 @@ function parsePositiveId(raw: string, label = 'Zähler-ID'): number {
   return id;
 }
 
-export function registerMeterRoutes(app: FastifyInstance, db: DatabaseSync): void {
+export function registerMeterRoutes(
+  app: FastifyInstance,
+  db: DatabaseSync,
+  documentsDir: string
+): void {
   app.get('/api/meters', async (request) => {
     const query = request.query as {
       unitId?: string;
@@ -74,6 +82,17 @@ export function registerMeterRoutes(app: FastifyInstance, db: DatabaseSync): voi
     const { id } = request.params as { id: string };
     deleteMeter(db, parsePositiveId(id));
     return reply.status(204).send();
+  });
+
+  app.post('/api/meters/extract-from-photos', async (request) => {
+    const input = extractMeterReadingsInputSchema.parse(request.body);
+    return extractMeterReadingsFromPhotos(db, input);
+  });
+
+  app.post('/api/meters/readings/batch', async (request, reply) => {
+    const input = batchCreateMeterReadingsInputSchema.parse(request.body);
+    const result = createMeterReadingsBatch(db, documentsDir, input);
+    return reply.status(201).send(result);
   });
 
   app.post('/api/meters/:id/readings', async (request, reply) => {

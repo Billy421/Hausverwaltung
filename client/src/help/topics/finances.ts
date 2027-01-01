@@ -217,7 +217,10 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       'Erfassen Sie Haupt- und Wohnungszähler (Wasser, Strom, Gas, Wärme) sowie alle Ablesestände für einen lückenlosen Verbrauchsverlauf.',
     primaryRoute: '/zaehler',
     routePatterns: ['/zaehler'],
-    coveredFiles: ['pages/MetersPage.tsx'],
+    coveredFiles: [
+      'pages/MetersPage.tsx',
+      'components/meters/MeterPhotoImportModal.tsx',
+    ],
     keywords: [
       'zähler',
       'ablesung',
@@ -230,8 +233,15 @@ export const FINANCES_TOPICS: HelpTopic[] = [
       'heizung',
       'warmwasser',
       'hauptzähler',
+      'foto',
+      'ki',
+      'ocr',
+      'scanner',
+      'erkennung',
+      'zählernummer',
+      'obis',
     ],
-    lastUpdated: '2026-12-28',
+    lastUpdated: '2027-01-01',
     sections: [
       {
         id: 'zaehler-anlegen',
@@ -245,12 +255,26 @@ export const FINANCES_TOPICS: HelpTopic[] = [
         heading: 'Ablesungen erfassen',
         paragraphs: [
           'Dokumentieren Sie Zählerstände zu festen Stichtagen (z. B. Jahresende) sowie bei jedem Ein- und Auszug. Die Verbrauchsdifferenzen werden automatisch aus den aufeinanderfolgenden Ständen berechnet.',
-          'Zählerfotos, die über die Android-App „HV Mobil“ aufgenommen wurden, werden direkt an der jeweiligen Ablesung verknüpft und können im Ablesungsverlauf geöffnet werden.',
+          'Zählerfotos (aus der Web-App oder der Android-App „HV Mobil“) werden direkt an den zugehörigen Ablesungen verknüpft und können im Ablesungsverlauf geöffnet werden. Zeigt ein einzelnes Foto mehrere Zähler, wird das Foto automatisch allen daraus erfassten Ablesungen zugeordnet.',
         ],
         tip: 'Erfassen Sie bei einem Zählerwechsel die Abschlussablesung des alten Zählers und legen Sie für den neuen Zähler einen separaten Eintrag mit dem Startstand an.',
       },
+      {
+        id: 'ki-fotoerkennung',
+        heading: 'Zählerstände per KI aus Fotos erkennen',
+        paragraphs: [
+          'Über die Schaltfläche „Aus Fotos erkennen“ (sowie in „HV Mobil“ über „Zähler per Foto erkennen (KI)“) können Sie ein oder mehrere Zählerfotos hochladen bzw. fotografieren. Die KI erkennt Zählernummern und Zählerstände auch dann, wenn mehrere Zähler gemeinsam auf einem Foto (z. B. im Zählerschrank) zu sehen sind.',
+        ],
+        steps: [
+          'Voraussetzung: Wählen Sie unter „Einstellungen → KI-Zählererkennung“ einen KI-Anbieter (Google Gemini, OpenAI oder ein lokales OpenAI-kompatibles Modell wie Ollama).',
+          'Wählen Sie im Dialog ein bis zehn Zählerfotos aus (das Aufnahmedatum wird automatisch aus den EXIF-Daten übernommen).',
+          'Prüfen Sie die erkannten Zähler in der Vorschau: Zuordnung, Zählerstand, berechneter Verbrauch sowie etwaige Plausibilitätswarnungen (z. B. Kommastelle oder OBIS-Code) lassen sich vor dem Speichern direkt anpassen und mit dem vergrößerbaren Originalfoto abgleichen.',
+          'Speichern Sie alle markierten Einträge mit einem Klick. Standardmäßig werden die Fotos direkt als Beleg an die gespeicherten Ablesungen angehängt.',
+        ],
+        tip: 'Durch den anonymen Abgleich mit Ihren vorhandenen Zählernummern und Vorständen erkennt die KI auch Nachkommastellen und leicht unscharfe Nummern deutlich sicherer.',
+      },
     ],
-    relatedTopicIds: ['einheiten', 'nebenkosten', 'schreiben'],
+    relatedTopicIds: ['einheiten', 'nebenkosten', 'schreiben', 'backup-sicherheit'],
   },
   {
     id: 'nebenkosten',

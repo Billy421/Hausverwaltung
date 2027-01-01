@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Camera,
   Gauge,
   History,
   Pencil,
@@ -22,6 +23,7 @@ import {
   type MeterReadingType,
   type MeterType,
 } from '@hausverwaltung/shared';
+import { MeterPhotoImportModal } from '../components/meters/MeterPhotoImportModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
@@ -39,6 +41,7 @@ export function MetersPage() {
   const [search, setSearch] = useState('');
 
   const [meterModalOpen, setMeterModalOpen] = useState(false);
+  const [photoImportOpen, setPhotoImportOpen] = useState(false);
   const [editingMeter, setEditingMeter] = useState<MeterDetail | null>(null);
   const [deleteMeterTarget, setDeleteMeterTarget] = useState<MeterDetail | null>(null);
 
@@ -102,6 +105,7 @@ export function MetersPage() {
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['meters'] });
     queryClient.invalidateQueries({ queryKey: ['meter'] });
+    queryClient.invalidateQueries({ queryKey: ['documents'] });
     queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   };
 
@@ -369,14 +373,24 @@ export function MetersPage() {
           </label>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateMeterModal}
-          className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-        >
-          <Plus className="h-4 w-4" />
-          Neuer Zähler
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPhotoImportOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-emerald-700 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
+          >
+            <Camera className="h-4 w-4" aria-hidden="true" />
+            Aus Fotos erkennen
+          </button>
+          <button
+            type="button"
+            onClick={openCreateMeterModal}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Neuer Zähler
+          </button>
+        </div>
       </div>
 
       {/* Table */}
@@ -905,7 +919,11 @@ export function MetersPage() {
                         <td className="px-3 py-2.5 text-xs text-slate-500">
                           <div>{[r.readerName, r.notes].filter(Boolean).join(' · ') || '—'}</div>
                           {meterPhotos
-                            .filter((doc) => doc.meterReadingId === r.id)
+                            .filter(
+                              (doc) =>
+                                doc.meterReadingId === r.id ||
+                                (doc.meterReadingIds ?? []).includes(r.id)
+                            )
                             .map((doc) => (
                               <a
                                 key={doc.id}
@@ -948,6 +966,13 @@ export function MetersPage() {
         )}
       </Modal>
 
+      <MeterPhotoImportModal
+        open={photoImportOpen}
+        onClose={() => setPhotoImportOpen(false)}
+        meters={meters}
+        onSaved={invalidateAll}
+      />
+
       <ConfirmDialog
         open={Boolean(deleteMeterTarget)}
         onClose={() => setDeleteMeterTarget(null)}
@@ -956,6 +981,13 @@ export function MetersPage() {
         message={`Möchten Sie den Zähler "${deleteMeterTarget?.meterNumber ?? ''}" inklusive aller Ablesungen wirklich löschen?`}
         confirmLabel="Löschen"
         isLoading={deleteMeterMutation.isPending}
+      />
+
+      <MeterPhotoImportModal
+        open={photoImportOpen}
+        onClose={() => setPhotoImportOpen(false)}
+        meters={meters}
+        onSaved={invalidateAll}
       />
 
       <ConfirmDialog

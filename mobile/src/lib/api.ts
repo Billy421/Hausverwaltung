@@ -1,6 +1,9 @@
 import type {
+  AiVisionConfigStatus,
   AuthLoginResponse,
   AuthStatus,
+  BatchCreateMeterReadingsInput,
+  BatchCreateMeterReadingsResult,
   CalendarEventDetail,
   CalendarEventStatus,
   CalendarTimelineItem,
@@ -17,6 +20,8 @@ import type {
   ExpenseDocumentExtractionResult,
   ExpenseListResponse,
   ExtractExpenseDocumentInput,
+  ExtractMeterReadingsInput,
+  ExtractMeterReadingsResult,
   MaintenanceTicketDetail,
   MeterDetail,
   MeterWithReadings,
@@ -227,6 +232,25 @@ export const mobileApi = {
       method: 'POST',
       body: JSON.stringify(input),
     }),
+  getAiVisionConfig: () => request<AiVisionConfigStatus>('/api/settings/ai-vision'),
+  extractMeterReadingsFromPhotos: (input: ExtractMeterReadingsInput) =>
+    request<ExtractMeterReadingsResult>(
+      '/api/meters/extract-from-photos',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: 90_000 }
+    ),
+  createMeterReadingsBatch: (input: BatchCreateMeterReadingsInput) =>
+    request<BatchCreateMeterReadingsResult>(
+      '/api/meters/readings/batch',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { timeoutMs: 60_000 }
+    ),
 
   listCostCategories: () => request<CostCategory[]>('/api/cost-categories'),
   listExpenses: (filters?: { year?: number | 'all' }) => {

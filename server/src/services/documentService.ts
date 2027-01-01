@@ -52,13 +52,20 @@ interface DocumentJoinedRow {
   updated_at: string;
 }
 
-function mapDocumentRow(row: DocumentJoinedRow): DocumentDetail {
+function mapDocumentRow(row: DocumentJoinedRow, linkedMeterReadingIds: number[] = []): DocumentDetail {
   const leaseLabel = row.lease_id
     ? `${row.lease_unit_code ?? 'Vertrag'} (ab ${row.lease_start_date ?? ''})`
     : null;
   const tenantName = row.tenant_id
     ? [row.tenant_first_name, row.tenant_last_name].filter(Boolean).join(' ') || null
     : null;
+
+  const meterReadingIds = Array.from(
+    new Set([
+      ...(row.meter_reading_id !== null ? [row.meter_reading_id] : []),
+      ...linkedMeterReadingIds,
+    ])
+  ).sort((a, b) => a - b);
 
   return {
     id: row.id,
@@ -78,13 +85,73 @@ function mapDocumentRow(row: DocumentJoinedRow): DocumentDetail {
     leaseLabel,
     tenantId: row.tenant_id,
     tenantName,
-    meterReadingId: row.meter_reading_id,
+    meterReadingId: row.meter_reading_id ?? meterReadingIds[0] ?? null,
+    meterReadingIds,
     maintenanceTicketId: row.maintenance_ticket_id,
     maintenanceTicketTitle: row.maintenance_ticket_title,
     notes: row.notes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function loadLinkedMeterReadingIds(
+  db: DatabaseSync,
+  documentIds: number[]
+): Map<number, number[]> {
+  const map = new Map<number, number[]>();
+  if (documentIds.length === 0) return map;
+  const placeholders = documentIds.map(() => '?').join(', ');
+  const rows = toPlainRows<{
+    [key: string]: unknown;
+    document_id: number;
+    meter_reading_id: number;
+  }>(
+    db
+      .prepare(
+        `SELECT document_id, meter_reading_id
+         FROM document_meter_readings
+         WHERE document_id IN (${placeholders})
+         ORDER BY meter_reading_id ASC`
+      )
+      .all(...documentIds)
+  );
+  for (const row of rows) {
+    const list = map.get(row.document_id) ?? [];
+    list.push(row.meter_reading_id);
+    map.set(row.document_id, list);
+  }
+  return map;
+}
+
+function normalizeMeterReadingIds(
+  singleId: number | null | undefined,
+  multipleIds: number[] | undefined
+): number[] {
+  const merged = new Set<number>();
+  if (typeof singleId === 'number' && Number.isInteger(singleId) && singleId > 0) {
+    merged.add(singleId);
+  }
+  if (Array.isArray(multipleIds)) {
+    for (const id of multipleIds) {
+      if (Number.isInteger(id) && id > 0) merged.add(id);
+    }
+  }
+  return Array.from(merged).sort((a, b) => a - b);
+}
+
+function syncDocumentMeterReadingLinks(
+  db: DatabaseSync,
+  documentId: number,
+  meterReadingIds: number[]
+): void {
+  db.prepare('DELETE FROM document_meter_readings WHERE document_id = ?').run(documentId);
+  const stmt = db.prepare(
+    'INSERT OR IGNORE INTO document_meter_readings (document_id, meter_reading_id) VALUES (?, ?)'
+  );
+  for (const readingId of meterReadingIds) {
+    stmt.run(documentId, readingId);
+  }
 }
 
 const DOCUMENT_SELECT = `
@@ -113,7 +180,7 @@ function validateDocumentLinks(
     unitId: number | null;
     leaseId: number | null;
     tenantId: number | null;
-    meterReadingId: number | null;
+    meterReadingIds: number[];
     maintenanceTicketId: number | null;
   }
 ): void {
@@ -137,8 +204,8 @@ function validateDocumentLinks(
       throw new AppError(404, 'Verknüpfter Mieter nicht gefunden.');
     }
   }
-  if (links.meterReadingId !== null) {
-    if (!db.prepare('SELECT id FROM meter_readings WHERE id = ?').get(links.meterReadingId)) {
+  for (const readingId of links.meterReadingIds) {
+    if (!db.prepare('SELECT id FROM meter_readings WHERE id = ?').get(readingId)) {
       throw new AppError(404, 'Verknüpfte Zählerablesung nicht gefunden.');
     }
   }
@@ -212,8 +279,10 @@ export function listDocuments(
     params.push(filters.tenantId);
   }
   if (filters?.meterReadingId !== undefined) {
-    conditions.push('d.meter_reading_id = ?');
-    params.push(filters.meterReadingId);
+    conditions.push(
+      '(d.meter_reading_id = ? OR EXISTS (SELECT 1 FROM document_meter_readings dmr WHERE dmr.document_id = d.id AND dmr.meter_reading_id = ?))'
+    );
+    params.push(filters.meterReadingId, filters.meterReadingId);
   }
   if (filters?.maintenanceTicketId !== undefined) {
     conditions.push('d.maintenance_ticket_id = ?');
@@ -237,7 +306,11 @@ export function listDocuments(
       .all(...params)
   );
 
-  return rows.map(mapDocumentRow);
+  const linkedByDoc = loadLinkedMeterReadingIds(
+    db,
+    rows.map((r) => r.id)
+  );
+  return rows.map((row) => mapDocumentRow(row, linkedByDoc.get(row.id) ?? []));
 }
 
 export function getDocumentById(db: DatabaseSync, id: number): DocumentDetail {
@@ -247,7 +320,8 @@ export function getDocumentById(db: DatabaseSync, id: number): DocumentDetail {
   if (!row) {
     throw new AppError(404, 'Dokument nicht gefunden.');
   }
-  return mapDocumentRow(row);
+  const linkedByDoc = loadLinkedMeterReadingIds(db, [row.id]);
+  return mapDocumentRow(row, linkedByDoc.get(row.id) ?? []);
 }
 
 export function uploadDocument(
@@ -262,12 +336,14 @@ export function uploadDocument(
   const safeExt = sanitizeExtension(originalFilename);
   const storedFilename = `${Date.now()}_${crypto.randomBytes(8).toString('hex')}${safeExt}`;
 
+  const meterReadingIds = normalizeMeterReadingIds(input.meterReadingId, input.meterReadingIds);
   const links = {
     expenseId: input.expenseId ?? null,
     unitId: input.unitId ?? null,
     leaseId: input.leaseId ?? null,
     tenantId: input.tenantId ?? null,
-    meterReadingId: input.meterReadingId ?? null,
+    meterReadingId: meterReadingIds[0] ?? null,
+    meterReadingIds,
     maintenanceTicketId: input.maintenanceTicketId ?? null,
   };
   validateDocumentLinks(db, links);
@@ -314,7 +390,12 @@ export function uploadDocument(
         now
       );
 
-    return getDocumentById(db, Number(res.lastInsertRowid));
+    const documentId = Number(res.lastInsertRowid);
+    if (links.meterReadingIds.length > 0) {
+      syncDocumentMeterReadingLinks(db, documentId, links.meterReadingIds);
+    }
+
+    return getDocumentById(db, documentId);
   } catch (err) {
     try {
       fs.unlinkSync(targetPath);
@@ -331,13 +412,20 @@ export function updateDocument(
   input: UpdateDocumentInput
 ): DocumentDetail {
   const existing = getDocumentById(db, id);
+  const meterReadingIds =
+    input.meterReadingIds !== undefined
+      ? normalizeMeterReadingIds(input.meterReadingId, input.meterReadingIds)
+      : input.meterReadingId !== undefined
+        ? normalizeMeterReadingIds(input.meterReadingId, undefined)
+        : existing.meterReadingIds;
+
   const links = {
     expenseId: input.expenseId !== undefined ? input.expenseId : existing.expenseId,
     unitId: input.unitId !== undefined ? input.unitId : existing.unitId,
     leaseId: input.leaseId !== undefined ? input.leaseId : existing.leaseId,
     tenantId: input.tenantId !== undefined ? input.tenantId : existing.tenantId,
-    meterReadingId:
-      input.meterReadingId !== undefined ? input.meterReadingId : existing.meterReadingId,
+    meterReadingId: meterReadingIds[0] ?? null,
+    meterReadingIds,
     maintenanceTicketId:
       input.maintenanceTicketId !== undefined
         ? input.maintenanceTicketId
@@ -374,6 +462,8 @@ export function updateDocument(
     now,
     id
   );
+
+  syncDocumentMeterReadingLinks(db, id, links.meterReadingIds);
 
   return getDocumentById(db, id);
 }

@@ -1085,6 +1085,7 @@ export const uploadDocumentSchema = z.object({
   leaseId: z.number().int().positive().nullable().optional(),
   tenantId: z.number().int().positive().nullable().optional(),
   meterReadingId: z.number().int().positive().nullable().optional(),
+  meterReadingIds: z.array(z.number().int().positive()).max(50).optional(),
   maintenanceTicketId: z.number().int().positive().nullable().optional(),
   notes: z.string().trim().nullable().optional(),
 });
@@ -1099,6 +1100,7 @@ export const updateDocumentSchema = z.object({
   leaseId: z.number().int().positive().nullable().optional(),
   tenantId: z.number().int().positive().nullable().optional(),
   meterReadingId: z.number().int().positive().nullable().optional(),
+  meterReadingIds: z.array(z.number().int().positive()).max(50).optional(),
   maintenanceTicketId: z.number().int().positive().nullable().optional(),
   notes: z.string().trim().nullable().optional(),
 });
@@ -1123,6 +1125,7 @@ export interface DocumentDetail {
   tenantId: number | null;
   tenantName: string | null;
   meterReadingId: number | null;
+  meterReadingIds: number[];
   maintenanceTicketId: number | null;
   maintenanceTicketTitle: string | null;
   notes: string | null;
@@ -2272,3 +2275,169 @@ export const googleSyncResultSchema = z.object({
   summary: z.string(),
 });
 export type GoogleSyncResult = z.infer<typeof googleSyncResultSchema>;
+
+// =============================================================================
+// KI-Vision-Einstellungen & Zählerfoto-Erkennung
+// =============================================================================
+
+export const aiVisionProviderSchema = z.enum([
+  'disabled',
+  'gemini',
+  'openai',
+  'openai_compatible',
+]);
+export type AiVisionProvider = z.infer<typeof aiVisionProviderSchema>;
+
+export const aiVisionConfigStatusSchema = z.object({
+  provider: aiVisionProviderSchema,
+  model: z.string(),
+  baseUrl: z.string().nullable(),
+  hasApiKey: z.boolean(),
+  apiKeyPreview: z.string().nullable(),
+  configured: z.boolean(),
+  updatedAt: z.string().nullable(),
+});
+export type AiVisionConfigStatus = z.infer<typeof aiVisionConfigStatusSchema>;
+
+export const updateAiVisionConfigSchema = z.object({
+  provider: aiVisionProviderSchema,
+  model: z.string().trim().max(120, 'Modellname ist zu lang.').optional(),
+  baseUrl: z.string().trim().max(500, 'Basis-URL ist zu lang.').nullable().optional(),
+  apiKey: z.string().trim().max(500, 'API-Schlüssel ist zu lang.').optional(),
+  clearApiKey: z.boolean().optional(),
+});
+export type UpdateAiVisionConfigInput = z.infer<typeof updateAiVisionConfigSchema>;
+
+export const aiVisionTestResultSchema = z.object({
+  ok: z.boolean(),
+  provider: aiVisionProviderSchema,
+  model: z.string(),
+  message: z.string(),
+  latencyMs: z.number().int().min(0),
+});
+export type AiVisionTestResult = z.infer<typeof aiVisionTestResultSchema>;
+
+export const listAiVisionModelsInputSchema = z.object({
+  provider: aiVisionProviderSchema,
+  baseUrl: z.string().trim().max(500, 'Basis-URL ist zu lang.').nullable().optional(),
+  apiKey: z.string().trim().max(500, 'API-Schlüssel ist zu lang.').optional(),
+});
+export type ListAiVisionModelsInput = z.infer<typeof listAiVisionModelsInputSchema>;
+
+export const aiVisionModelOptionSchema = z.object({
+  id: z.string(),
+  displayName: z.string().nullable(),
+});
+export type AiVisionModelOption = z.infer<typeof aiVisionModelOptionSchema>;
+
+export const listAiVisionModelsResultSchema = z.object({
+  provider: aiVisionProviderSchema,
+  models: z.array(aiVisionModelOptionSchema),
+});
+export type ListAiVisionModelsResult = z.infer<typeof listAiVisionModelsResultSchema>;
+
+export const meterPhotoUploadItemSchema = z.object({
+  fileName: z.string().trim().min(1, 'Dateiname ist erforderlich.').max(255),
+  mimeType: z
+    .string()
+    .trim()
+    .min(1, 'MIME-Typ ist erforderlich.')
+    .regex(/^image\/[a-z0-9!#$&^_.+-]+$/i, 'Nur Bilddateien (JPEG, PNG, WebP) werden unterstützt.'),
+  contentBase64: z.string().min(1, 'Bilddaten dürfen nicht leer sein.'),
+  capturedDate: optionalIsoDateSchema,
+});
+export type MeterPhotoUploadItem = z.infer<typeof meterPhotoUploadItemSchema>;
+
+export const extractMeterReadingsInputSchema = z.object({
+  photos: z
+    .array(meterPhotoUploadItemSchema)
+    .min(1, 'Bitte mindestens ein Zählerfoto auswählen.')
+    .max(10, 'Es können maximal 10 Fotos gleichzeitig analysiert werden.'),
+});
+export type ExtractMeterReadingsInput = z.infer<typeof extractMeterReadingsInputSchema>;
+
+export const meterPhotoMatchMethodSchema = z.enum([
+  'exact',
+  'normalized',
+  'fuzzy',
+  'unmatched',
+]);
+export type MeterPhotoMatchMethod = z.infer<typeof meterPhotoMatchMethodSchema>;
+
+export const meterPhotoConfidenceSchema = z.enum(['high', 'medium', 'low']);
+export type MeterPhotoConfidence = z.infer<typeof meterPhotoConfidenceSchema>;
+
+export const extractedMeterReadingCandidateSchema = z.object({
+  candidateId: z.string(),
+  photoIndex: z.number().int().min(0),
+  photoFileName: z.string(),
+  capturedDate: isoDateSchema,
+  detectedMeterNumber: z.string().nullable(),
+  detectedReadingValue: z.number().min(0).nullable(),
+  detectedUnit: z.string().nullable(),
+  detectedMeterType: meterTypeSchema.nullable(),
+  obisCode: z.string().nullable(),
+  confidence: meterPhotoConfidenceSchema,
+  aiNote: z.string().nullable(),
+  matchedMeterId: z.number().int().positive().nullable(),
+  matchedMeterNumber: z.string().nullable(),
+  matchedMeterType: meterTypeSchema.nullable(),
+  matchedMeasurementUnit: z.string().nullable(),
+  matchedUnitLabel: z.string().nullable(),
+  matchedLocation: z.string().nullable(),
+  matchMethod: meterPhotoMatchMethodSchema,
+  previousReadingValue: z.number().nullable(),
+  previousReadingDate: z.string().nullable(),
+  computedConsumption: z.number().nullable(),
+  warnings: z.array(z.string()),
+});
+export type ExtractedMeterReadingCandidate = z.infer<typeof extractedMeterReadingCandidateSchema>;
+
+export const extractMeterReadingsPhotoErrorSchema = z.object({
+  photoIndex: z.number().int().min(0),
+  photoFileName: z.string(),
+  error: z.string(),
+});
+export type ExtractMeterReadingsPhotoError = z.infer<typeof extractMeterReadingsPhotoErrorSchema>;
+
+export const extractMeterReadingsResultSchema = z.object({
+  provider: aiVisionProviderSchema,
+  model: z.string(),
+  photoCount: z.number().int().min(1),
+  candidates: z.array(extractedMeterReadingCandidateSchema),
+  photoErrors: z.array(extractMeterReadingsPhotoErrorSchema),
+  warnings: z.array(z.string()),
+});
+export type ExtractMeterReadingsResult = z.infer<typeof extractMeterReadingsResultSchema>;
+
+export const batchMeterReadingEntrySchema = z.object({
+  meterId: z.number().int().positive('Zähler muss ausgewählt sein.'),
+  readingDate: isoDateSchema,
+  readingValue: z
+    .number()
+    .finite('Zählerstand muss eine gültige Zahl sein.')
+    .min(0, 'Zählerstand darf nicht negativ sein.'),
+  readingType: meterReadingTypeSchema.default('regular'),
+  readerName: z.string().trim().max(120).nullable().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+  photoIndex: z.number().int().min(0).max(9).nullable().optional(),
+});
+export type BatchMeterReadingEntry = z.infer<typeof batchMeterReadingEntrySchema>;
+
+export const batchCreateMeterReadingsInputSchema = z.object({
+  entries: z
+    .array(batchMeterReadingEntrySchema)
+    .min(1, 'Mindestens eine Zählerablesung muss zum Speichern ausgewählt sein.')
+    .max(50, 'Maximal 50 Ablesungen pro Speichervorgang.'),
+  attachPhotos: z.boolean().default(true),
+  photos: z.array(meterPhotoUploadItemSchema).max(10).optional().default([]),
+});
+export type BatchCreateMeterReadingsInput = z.infer<typeof batchCreateMeterReadingsInputSchema>;
+
+export const batchCreateMeterReadingsResultSchema = z.object({
+  createdCount: z.number().int().min(0),
+  attachedPhotoCount: z.number().int().min(0),
+  createdReadingIds: z.array(z.number().int().positive()),
+  attachedDocumentIds: z.array(z.number().int().positive()),
+});
+export type BatchCreateMeterReadingsResult = z.infer<typeof batchCreateMeterReadingsResultSchema>;

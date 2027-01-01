@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   formatDateDe,
   METER_READING_TYPE_LABELS,
@@ -14,9 +14,11 @@ import {
   Clock,
   ImagePlus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { MeterPhotoScanSheet } from '../components/MeterPhotoScanSheet';
 import { useApp } from '../context/AppContext';
 import { isNetworkOrServerError, mobileApi } from '../lib/api';
 import { capturePhoto, type PickedMediaFile } from '../lib/media';
@@ -56,6 +58,7 @@ export function MetersPage() {
   const [typeFilter, setTypeFilter] = useState<MeterType | 'all'>('all');
 
   const [selectedMeter, setSelectedMeter] = useState<MeterDetail | null>(null);
+  const [scanSheetOpen, setScanSheetOpen] = useState(false);
   const [readingValueStr, setReadingValueStr] = useState('');
   const [readingDate, setReadingDate] = useState(todayIso());
   const [readingType, setReadingType] = useState<MeterReadingType>('regular');
@@ -245,6 +248,27 @@ export function MetersPage() {
 
   return (
     <div className="space-y-3">
+      <button
+        type="button"
+        onClick={() => setScanSheetOpen(true)}
+        className="flex min-h-[50px] w-full items-center justify-between gap-3 rounded-2xl border border-emerald-700/30 bg-emerald-50 px-4 py-3 text-left shadow-xs transition active:scale-[0.99]"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-emerald-950">
+              Zähler per Foto erkennen (KI)
+            </p>
+            <p className="text-xs text-emerald-800/90">
+              Ein oder mehrere Zähler fotografieren &amp; automatisch eintragen
+            </p>
+          </div>
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+      </button>
+
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
@@ -553,6 +577,23 @@ export function MetersPage() {
           </div>
         </div>
       )}
+      <MeterPhotoScanSheet
+        open={scanSheetOpen}
+        onClose={() => setScanSheetOpen(false)}
+        isOnline={isOnline}
+        meters={meters}
+        defaultReaderName={readerName}
+        onShowToast={showToast}
+        onSaved={async () => {
+          try {
+            const fresh = await mobileApi.listMeters();
+            setMeters(fresh);
+            await setCache('meters', fresh);
+          } catch {
+            // Bei Fehler bleibt bestehender Cache erhalten
+          }
+        }}
+      />
     </div>
   );
 }

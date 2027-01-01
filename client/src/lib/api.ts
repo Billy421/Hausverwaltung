@@ -1,4 +1,6 @@
 import type {
+  AiVisionConfigStatus,
+  AiVisionTestResult,
   AllocateBankTransactionDepositInput,
   AllocateBankTransactionInput,
   AnlageVReport,
@@ -8,6 +10,8 @@ import type {
   BackupStatus,
   BankTransactionDetail,
   BankTransactionStatus,
+  BatchCreateMeterReadingsInput,
+  BatchCreateMeterReadingsResult,
   CalendarEventDetail,
   CalendarEventStatus,
   CalendarEventType,
@@ -43,6 +47,8 @@ import type {
   ExpenseDocumentExtractionResult,
   ExpenseListResponse,
   ExtractExpenseDocumentInput,
+  ExtractMeterReadingsInput,
+  ExtractMeterReadingsResult,
   GenerateRentChargesResult,
   GoogleContactGroup,
   GoogleContactsConfigStatus,
@@ -57,6 +63,8 @@ import type {
   LetterDetail,
   LetterStatus,
   LetterType,
+  ListAiVisionModelsInput,
+  ListAiVisionModelsResult,
   MaintenanceCategory,
   MaintenancePriority,
   MaintenanceStatus,
@@ -83,6 +91,7 @@ import type {
   UnitStatus,
   UnitType,
   UnitWithCurrentLease,
+  UpdateAiVisionConfigInput,
   UpdateBankTransactionInput,
   UpdateCalendarEventInput,
   UpdateContactInput,
@@ -647,6 +656,33 @@ export const api = {
     }),
   deleteMeterReading: (readingId: number) =>
     request<MeterWithReadings>(`/api/meter-readings/${readingId}`, { method: 'DELETE' }),
+  extractMeterReadingsFromPhotos: (input: ExtractMeterReadingsInput) =>
+    request<ExtractMeterReadingsResult>('/api/meters/extract-from-photos', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  createMeterReadingsBatch: (input: BatchCreateMeterReadingsInput) =>
+    request<BatchCreateMeterReadingsResult>('/api/meters/readings/batch', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  // KI-Vision-Einstellungen
+  getAiVisionConfig: () => request<AiVisionConfigStatus>('/api/settings/ai-vision'),
+  updateAiVisionConfig: (input: UpdateAiVisionConfigInput) =>
+    request<AiVisionConfigStatus>('/api/settings/ai-vision', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  testAiVisionConnection: () =>
+    request<AiVisionTestResult>('/api/settings/ai-vision/test', {
+      method: 'POST',
+    }),
+  listAiVisionModels: (input: ListAiVisionModelsInput) =>
+    request<ListAiVisionModelsResult>('/api/settings/ai-vision/models', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
 
   // Phase 4: Nebenkostenabrechnung
   listUtilitySettlements: () =>

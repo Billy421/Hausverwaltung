@@ -83,7 +83,11 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'Wählen Sie das Farbschema (Hell-/Dunkelmodus), erstellen oder stellen Sie vollständige ZIP-Backups (inkl. automatischem Sicherheitsbackup vor jeder Wiederherstellung) wieder her und richten Sie bei Bedarf einen lokalen Passwortschutz ein.',
     primaryRoute: '/einstellungen',
     routePatterns: ['/einstellungen'],
-    coveredFiles: ['pages/SettingsBackupPage.tsx', 'components/AuthGate.tsx'],
+    coveredFiles: [
+      'pages/SettingsBackupPage.tsx',
+      'components/AuthGate.tsx',
+      'components/settings/AiVisionSettingsCard.tsx',
+    ],
     keywords: [
       'darstellung',
       'dark mode',
@@ -125,8 +129,15 @@ export const CLOSING_TOPICS: HelpTopic[] = [
       'home assistant',
       'raspberry pi',
       'docker',
+      'ki',
+      'vision',
+      'gemini',
+      'openai',
+      'ollama',
+      'zählerfoto',
+      'api-schlüssel',
     ],
-    lastUpdated: '2026-12-29',
+    lastUpdated: '2027-01-01',
     sections: [
       {
         id: 'darstellung',
@@ -151,7 +162,7 @@ export const CLOSING_TOPICS: HelpTopic[] = [
         paragraphs: [
           'Ein Klick auf „ZIP-Backup herunterladen“ erzeugt ein vollständiges ZIP-Archiv mit einem konsistenten SQLite-Snapshot (VACUUM INTO), allen hochgeladenen Dateien aus data/documents/ sowie einer manifest.json-Prüfdatei.',
           'Optional können Sie das ZIP-Archiv direkt mit einem Passwort (mindestens 8 Zeichen) nach dem Standard WinZip AES-256 (AE-2) verschlüsseln. Ein verlorenes Passwort kann nicht wiederhergestellt werden.',
-          'Sensible Zugangsdaten (das aktive Session-Secret sowie gespeicherte Google-OAuth-Secrets und Tokens) werden aus Sicherheitsgründen nicht im ZIP-Backup gespeichert. Nach einer Wiederherstellung melden Sie sich ggf. erneut mit Ihrem Passwort an und verbinden Google Kontakte neu.',
+          'Sensible Zugangsdaten (das aktive Session-Secret, gespeicherte Google-OAuth-Secrets/Tokens sowie der KI-API-Schlüssel) werden aus Sicherheitsgründen nicht im ZIP-Backup gespeichert. Nach einer Wiederherstellung melden Sie sich ggf. erneut mit Ihrem Passwort an und hinterlegen OAuth- bzw. KI-Schlüssel neu.',
         ],
         warning:
           'Das Backup enthält personenbezogene Daten (Namen, Kontakte, IBANs, Kontoauszüge, Verträge und Belege). Aktivieren Sie bei der Speicherung auf USB-Stick, NAS oder in einer Cloud (z. B. OneDrive, Google Drive, Dropbox) unbedingt die AES-256-Verschlüsselung.',
@@ -212,6 +223,31 @@ export const CLOSING_TOPICS: HelpTopic[] = [
         ],
       },
       {
+        id: 'ki-zaehlererkennung',
+        heading: 'KI-Zählererkennung (Fotos)',
+        paragraphs: [
+          'Unter „KI-Zählererkennung (Fotos)“ legen Sie fest, welcher KI-Anbieter für das automatische Auslesen von Zählernummern und Zählerständen auf Fotos genutzt wird. Die Einstellung gilt sowohl für die Web-App als auch für die Android-App „HV Mobil“.',
+        ],
+        bullets: [
+          {
+            label: 'Google Gemini & OpenAI (Cloud)',
+            text: 'Bieten die höchste Erkennungsgenauigkeit, besonders bei mehreren Zählern auf einem Foto, Spiegelungen oder roten Nachkommastellen. Erfordern einen eigenen API-Schlüssel des gewählten Anbieters.',
+          },
+          {
+            label: 'Lokal / OpenAI-kompatibel (z. B. Ollama, LM Studio)',
+            text: 'Für 100 % lokalen Betrieb im eigenen Netzwerk ohne Cloud-Übertragung. Tragen Sie die Basis-URL (z. B. http://127.0.0.1:11434/v1) und ein bildfähiges Vision-Modell ein.',
+          },
+          {
+            label: 'Datenschutz & Sicherheit',
+            text: 'Es werden ausschließlich die Zählerfotos und anonyme Zähler-Metadaten (Zählernummer, Art, Einheit, Standort, letzter Stand) gesendet – niemals Mieter-, Adress- oder Vertragsdaten. Gespeicherte API-Schlüssel werden nicht in ZIP-Backups exportiert.',
+          },
+          {
+            label: 'Modelle live laden & Verbindung testen',
+            text: 'Über „Verfügbare Modelle laden“ ruft die App direkt die aktuell freigeschalteten Modelle Ihres Anbieters (bzw. lokalen Servers) ab. Nach dem Speichern prüft „Verbindung testen“, ob Endpunkt, API-Schlüssel und Modell erreichbar sind.',
+          },
+        ],
+      },
+      {
         id: 'mobiler-zugriff',
         heading: 'Mobiler Zugriff (Android-App „HV Mobil“)',
         paragraphs: [
@@ -223,6 +259,6 @@ export const CLOSING_TOPICS: HelpTopic[] = [
         tip: 'Aktivieren Sie vor der Freigabe im Heimnetz oder VPN unbedingt den Passwortschutz.',
       },
     ],
-    relatedTopicIds: ['schnellstart', 'ausgaben'],
+    relatedTopicIds: ['schnellstart', 'ausgaben', 'zaehler'],
   },
 ];

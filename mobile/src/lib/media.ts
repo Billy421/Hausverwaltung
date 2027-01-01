@@ -206,3 +206,31 @@ export async function capturePhoto(source: 'camera' | 'gallery'): Promise<Picked
 export async function pickDocumentFile(): Promise<PickedMediaFile | null> {
   return pickViaFileInput('application/pdf,application/xml,text/xml,image/*');
 }
+
+export function pickMultiplePhotos(maxCount = 10): Promise<PickedMediaFile[]> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+
+    input.onchange = async () => {
+      const files = Array.from(input.files ?? []).slice(0, maxCount);
+      if (files.length === 0) {
+        resolve([]);
+        return;
+      }
+      try {
+        const picked: PickedMediaFile[] = [];
+        for (const file of files) {
+          picked.push(await fileToPickedMedia(file));
+        }
+        resolve(picked);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+}

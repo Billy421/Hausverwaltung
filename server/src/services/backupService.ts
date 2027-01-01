@@ -23,6 +23,7 @@ const SENSITIVE_BACKUP_SETTING_KEYS = [
   'google_contacts_refresh_token',
   'google_contacts_access_token',
   'google_contacts_access_token_expires_at',
+  'ai_vision_api_key',
 ] as const;
 
 const REQUIRED_BACKUP_TABLES = [

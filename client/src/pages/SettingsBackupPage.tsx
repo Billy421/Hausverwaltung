@@ -34,6 +34,7 @@ import {
   type SafetyBackupItem,
 } from '@hausverwaltung/shared';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { AiVisionSettingsCard } from '../components/settings/AiVisionSettingsCard';
 import { useToast } from '../components/ui/ToastProvider';
 import { api, ApiError } from '../lib/api';
 import { useTheme, type ThemePreference } from '../lib/theme';
@@ -1265,6 +1266,9 @@ export function SettingsBackupPage() {
           </div>
         )}
       </div>
+
+      {/* KI-Zählererkennung */}
+      <AiVisionSettingsCard />
 
       {/* Mobiler Zugriff (Android-App) */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
